@@ -1,8 +1,8 @@
 # MiuMIusc Box
 
-**English** · A MIDI arranger and player for Windows with a real-time 3D stage. Import a score, assign instruments, edit notes in a piano roll, then watch it performed on one of four animated stages. Plays any SoundFont (`.sf2`). Built with C#, .NET 10 and WPF, no third-party packages. The interface is in Simplified Chinese.
+[English](README.en.md) · **简体中文** · [繁體中文](README.zh-Hant.md)
 
-**中文** · Windows 上的 MIDI 编曲与演奏工具。导入乐谱，为每条音轨选择乐器，在钢琴卷帘里编辑音符，再打开舞台看它演出。
+Windows 上的 MIDI 编曲与演奏工具，附有实时绘制的 3D 舞台。导入乐谱，为每条音轨选择乐器，在钢琴卷帘里编辑音符，再打开舞台看它演出。
 
 ![编曲界面](docs/arrange.png)
 
@@ -18,9 +18,11 @@
 
 | 音符盒 | Fumo |
 | --- | --- |
-| ![音符盒舞台](docs/stage-blocks.jpg) | ![角色舞台](docs/stage-dolls.jpg) |
+| ![音符盒舞台](docs/stage-blocks.jpg) | ![Fumo 舞台](docs/stage-fumo.jpg) |
 | **管弦** | **钢琴** |
 | ![管弦舞台](docs/stage-orchestra.png) | ![钢琴舞台](docs/stage-piano.jpg) |
+
+Fumo 截图里的角色图片不随程序提供，加入方法见[可选素材](#可选素材)。
 
 ## 功能
 
@@ -34,7 +36,7 @@
 
 ### 让声音更好听
 
-内置音色不含录音。想要真实乐器的声音，请准备一个 SoundFont。推荐免费的 [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS)，下载后在「音源 → 选择 SoundFont…」中载入，程序会记住选择。
+内置音色不含录音。想要真实乐器的声音，请准备一个 SoundFont（`.sf2`）。推荐免费的 [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS)，下载后在「音源 → 选择 SoundFont…」中载入，程序会记住选择。
 
 ## 快捷键
 
@@ -76,9 +78,15 @@ dotnet run -c Release --project musicbox-next\MusicBox.Audio.Tests
 | 角色图片（透明背景 PNG，如 `reimu.png`，名称见 [FumoArt.cs](musicbox-next/MusicBox.App/FumoArt.cs)） | 程序旁边的 `fumo` 文件夹 | 自绘的小人偶 |
 | 音符盒录音（16 位单声道 WAV，如 `harp.wav`） | 程序旁边的 `sounds` 文件夹 | 音源库或物理建模 |
 
+## 贡献者
+
+- [Elephant-PP](https://github.com/Elephant-PP)：项目发起与维护
+- [ChatGPT](https://chatgpt.com)、[Claude](https://claude.com/claude-code)、[DeepSeek](https://www.deepseek.com)、[Gemini](https://gemini.google.com)：参与开发的 AI 助手
+
 ## 致谢
 
 - 界面字体 MusicBox Rounded 与 MusicBox Latin 取自 [Resource Han Rounded](https://github.com/CyanoHao/Resource-Han-Rounded)，使用 [SIL OFL 1.1](musicbox-next/MusicBox.App/ThirdParty/ResourceHanRounded.OFL.txt) 许可。
 - 玻璃折射参考了 [liquid-glass](https://github.com/bilalgursen/liquid-glass)，见其 [MIT 许可证](musicbox-next/MusicBox.App/ThirdParty/liquid-glass.LICENSE.txt)。
 - 角色出自[东方 Project](https://www16.big.or.jp/~zun/)，版权归上海爱丽丝幻乐团。本项目是爱好者作品，与原作者无关。
+- Fumo 玩偶是 [Gift](https://www.gift-gift.jp/) 的产品，截图中的玩偶照片版权归 Gift。
 - Minecraft 是 Mojang Studios 的商标，Roland 与 Yamaha 是各自公司的商标。本项目与这些公司无关。
