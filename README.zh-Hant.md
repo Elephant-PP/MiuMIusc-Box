@@ -12,7 +12,7 @@ Windows 上的 MIDI 編曲與演奏工具，附有即時繪製的 3D 舞臺。�
 
 在 [Releases](../../releases/latest) 頁面下載 `MusicBox.exe`，按兩下執行。需要 64 位元 Windows 10 或 11（在 Windows 11 上測試），以及 [.NET 10 桌面執行階段](https://dotnet.microsoft.com/download/dotnet/10.0)。
 
-程式沒有數位簽章，第一次執行時 Windows 可能會提示「未知的發行者」。
+第一次執行時，Windows 可能會顯示「Windows 已保護您的電腦」。原因是程式沒有數位簽章，下載的人也還不多，並不是查出了病毒。點「其他資訊」，再點「仍要執行」。想先核對檔案，可以對照下載頁上的 SHA-256，也可以用原始碼自己編譯。
 
 ## 舞臺
 

@@ -10,7 +10,7 @@ Windows 上的 MIDI 编曲与演奏工具，附有实时绘制的 3D 舞台。�
 
 在 [Releases](../../releases/latest) 页面下载 `MusicBox.exe`，双击运行。需要 64 位 Windows 10 或 11（在 Windows 11 上测试），以及 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)。
 
-程序没有代码签名，第一次运行时 Windows 可能会提示“未知发布者”。
+第一次运行时，Windows 可能会显示“Windows 已保护你的电脑”。原因是程序没有代码签名，下载的人也还不多，并不是查出了病毒。点“更多信息”，再点“仍要运行”。想先核对文件，可以对照下载页上的 SHA-256，也可以用源码自己编译。
 
 ## 舞台
 

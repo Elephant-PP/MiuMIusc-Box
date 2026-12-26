@@ -12,7 +12,7 @@ The interface is in Simplified Chinese. Menu names below show the on-screen text
 
 Download `MusicBox.exe` from the [latest release](../../releases/latest) and double-click it. You need 64-bit Windows 10 or 11 (tested on Windows 11) and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
 
-The program is not code-signed, so Windows may warn about an unknown publisher the first time you run it.
+The first time you run it, Windows may say "Windows protected your PC". That is because the program is not code-signed and few people have downloaded it yet, not because a virus was found. Choose "More info", then "Run anyway". To check the file first, compare it with the SHA-256 on the download page, or build it from source.
 
 ## Stage
 
