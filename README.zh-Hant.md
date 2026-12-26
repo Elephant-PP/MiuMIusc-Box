@@ -24,7 +24,7 @@ Windows 上的 MIDI 編曲與演奏工具，附有即時繪製的 3D 舞臺。�
 | **管弦** | **鋼琴** |
 | ![管弦舞臺](docs/stage-orchestra.png) | ![鋼琴舞臺](docs/stage-piano.jpg) |
 
-Fumo 截圖裡的角色圖片不隨程式提供，加入方法見[可選素材](#可選素材)。
+[下載版](https://github.com/Elephant-PP/MiuMIusc-Box/releases/latest)已內建 22 張 Fumo 玩偶圖片。按 `F11` 進入舞臺，再按 `M` 切換到 Fumo，無須另裝圖片。
 
 ## 功能
 
@@ -72,12 +72,13 @@ dotnet run -c Release --project musicbox-next\MusicBox.Audio.Tests
 
 ## 可選素材
 
-以下內容因版權不隨本專案提供，缺少時程式會使用自己的替代品：
+Fumo 圖片僅內建於發佈的 `MusicBox.exe`。自行編譯時，可在編譯前將透明 PNG 放進 `native/fumo/`，也可在編譯後放進程式旁的 `fumo/` 資料夾。檔名依[角色 ID](musicbox-next/MusicBox.App/FumoArt.cs) 命名，例如 `reimu.png`。缺少圖片的角色會顯示為手繪人偶。
+
+程式可從本機讀取以下兩類素材。
 
 | 素材 | 放在哪裡 | 沒有時 |
 | --- | --- | --- |
 | Minecraft 方塊材質 | 裝過遊戲即可，程式從本機讀取，不會複製 | 自繪的方塊 |
-| 角色圖片（透明背景 PNG，如 `reimu.png`，名稱見 [FumoArt.cs](musicbox-next/MusicBox.App/FumoArt.cs)） | 程式旁邊的 `fumo` 資料夾 | 自繪的小人偶 |
 | 音符盒錄音（16 位元單聲道 WAV，如 `harp.wav`） | 程式旁邊的 `sounds` 資料夾 | 音源庫或物理建模 |
 
 ## 貢獻者
@@ -90,5 +91,5 @@ dotnet run -c Release --project musicbox-next\MusicBox.Audio.Tests
 - 介面字體 MusicBox Rounded 與 MusicBox Latin 取自 [Resource Han Rounded](https://github.com/CyanoHao/Resource-Han-Rounded)，採用 [SIL OFL 1.1](musicbox-next/MusicBox.App/ThirdParty/ResourceHanRounded.OFL.txt) 授權。
 - 玻璃折射參考了 [liquid-glass](https://github.com/bilalgursen/liquid-glass)，見其 [MIT 授權條款](musicbox-next/MusicBox.App/ThirdParty/liquid-glass.LICENSE.txt)。
 - 角色出自[東方 Project](https://www16.big.or.jp/~zun/)，版權歸上海愛麗絲幻樂團。本專案是愛好者作品，與原作者無關。
-- Fumo 玩偶是 [Gift](https://www.gift-gift.jp/) 的產品，截圖中的玩偶照片版權歸 Gift。
+- Fumo 玩偶是 [Gift](https://www.gift-gift.jp/) 的產品，下載版和截圖中的玩偶照片版權歸各自權利人。
 - Minecraft 是 Mojang Studios 的商標，Roland 與 Yamaha 是各自公司的商標。本專案與這些公司無關。

@@ -24,7 +24,7 @@ Press `F11` to enter the stage and `M` to switch between its four scenes. The gr
 | **Orchestra** | **Piano** |
 | ![Orchestra stage](docs/stage-orchestra.png) | ![Piano stage](docs/stage-piano.jpg) |
 
-The character pictures in the Fumo screenshot are not part of the download. See [Optional assets](#optional-assets) for how to add them.
+The [downloadable app](https://github.com/Elephant-PP/MiuMIusc-Box/releases/latest) includes all 22 Fumo plush photos. Press `F11` to open the stage, then press `M` to switch to Fumo. No extra files are needed.
 
 ## Features
 
@@ -72,12 +72,13 @@ dotnet run -c Release --project musicbox-next\MusicBox.Audio.Tests
 
 ## Optional assets
 
-These are not included for copyright reasons. Without them, the program uses its own replacements:
+Only the release executable includes the Fumo photos. To use your own transparent PNGs in a source build, put them in `native/fumo/` before building or in a `fumo/` folder next to the executable afterward. Name each file after its [character ID](musicbox-next/MusicBox.App/FumoArt.cs), such as `reimu.png`. The app draws a doll for any missing image.
+
+The app can also load the following assets from your computer.
 
 | Asset | Where it goes | Without it |
 | --- | --- | --- |
 | Minecraft block textures | Just have the game installed. The program reads them from your copy and never duplicates them | Blocks drawn by the program |
-| Character pictures (PNG with a transparent background, such as `reimu.png`; names are in [FumoArt.cs](musicbox-next/MusicBox.App/FumoArt.cs)) | A `fumo` folder next to the program | Small dolls drawn by the program |
 | Note block recordings (16-bit mono WAV, such as `harp.wav`) | A `sounds` folder next to the program | Your SoundFont, or physical modelling |
 
 ## Contributors
@@ -90,5 +91,5 @@ These are not included for copyright reasons. Without them, the program uses its
 - The interface fonts, MusicBox Rounded and MusicBox Latin, are derived from [Resource Han Rounded](https://github.com/CyanoHao/Resource-Han-Rounded) under the [SIL OFL 1.1](musicbox-next/MusicBox.App/ThirdParty/ResourceHanRounded.OFL.txt).
 - The glass refraction draws on [liquid-glass](https://github.com/bilalgursen/liquid-glass); see its [MIT License](musicbox-next/MusicBox.App/ThirdParty/liquid-glass.LICENSE.txt).
 - The characters come from the [Touhou Project](https://www16.big.or.jp/~zun/) and belong to Team Shanghai Alice. This is a fan work with no connection to the original author.
-- The Fumo plush dolls are products of [Gift](https://www.gift-gift.jp/), which owns the doll photos shown in the screenshot.
+- The Fumo plush dolls are products of [Gift](https://www.gift-gift.jp/). The photos in the app and screenshot belong to their respective copyright holders.
 - Minecraft is a trademark of Mojang Studios. Roland and Yamaha are trademarks of their respective companies. This project is not affiliated with any of them.
