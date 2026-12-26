@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeFrameworkVersion>10.0.0</RuntimeFrameworkVersion>
+    <RollForward>LatestMajor</RollForward>
+    <!-- 动态剖析会把常用方法多编译一遍，开播头几秒因此多占约 0.4 个核心，稳定后的收益却在测量误差内 -->
+    <TieredPGO>false</TieredPGO>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyTitle>MiuMiusc Box</AssemblyTitle>
+    <Product>MiuMiusc Box</Product>
+    <ApplicationIcon>..\..\native\icon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MusicBox.App.Tests" />
+    <!-- MusicBoxRounded 只在没有幼圆和苹方时显示中文，粗体由 WPF 合成；Bold 文件仅供 subset_fonts.py 切出 Latin -->
+    <Resource Include="Fonts\MusicBoxLatin-*.ttf;Fonts\MusicBoxRounded-Medium.ttf" />
+    <EmbeddedResource Include="ThirdParty\ResourceHanRounded.OFL.txt" />
+    <EmbeddedResource Include="ThirdParty\liquid-glass.LICENSE.txt" LogicalName="MusicBox.App.ThirdParty.liquid-glass.LICENSE.txt" />
+    <EmbeddedResource Include="..\..\native\icon.ico" LogicalName="MusicBox.App.icon.ico" />
+    <!-- 由 Stage.hlsl 编译而来，改过着色器后用 shaders 参数运行 MusicBox.App.Tests 重新生成 -->
+    <EmbeddedResource Include="Stage.shaders" LogicalName="MusicBox.App.Stage.shaders" />
+    <EmbeddedResource Include="..\..\native\fumo\*.png" LogicalName="MusicBox.App.fumo.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MusicBox.Core\MusicBox.Core.csproj" />
+    <ProjectReference Include="..\MusicBox.Midi\MusicBox.Midi.csproj" />
+    <ProjectReference Include="..\MusicBox.Audio\MusicBox.Audio.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+musicbox-error.log
+
+# 编译结果，从 Releases 下载
+native/MusicBox.exe
+
+# 没有再分发授权的素材，只留在本机
+native/fumo/
+native/sounds/
+musicbox-next/MusicBox.Audio/sounds.pack
+*.sf2

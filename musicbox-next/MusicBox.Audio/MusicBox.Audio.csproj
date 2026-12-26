@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.Numerics" />
+    <Using Include="System.Runtime.CompilerServices" />
+    <Using Include="System.Runtime.InteropServices" />
+    <Using Include="System.Runtime.Intrinsics" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MusicBox.Core\MusicBox.Core.csproj" />
+    <!-- 由 pack_sounds.py 从 native/sounds 无损压缩而来。没有这个文件也能编译，这些音色改由物理建模和音源库演奏 -->
+    <EmbeddedResource Include="sounds.pack" LogicalName="MusicBox.sounds.pack" Condition="Exists('sounds.pack')" />
+    <InternalsVisibleTo Include="MusicBox.Audio.Tests" />
+  </ItemGroup>
+</Project>

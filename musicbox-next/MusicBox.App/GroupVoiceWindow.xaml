@@ -1,0 +1,238 @@
+﻿<Window x:Class="MusicBox.App.GroupVoiceWindow"
+        xmlns:local="clr-namespace:MusicBox.App"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="总体音色" Width="660" Height="550" MinWidth="340" MinHeight="330"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource StudioEditorFill}" Foreground="{DynamicResource TextBrush}"
+        FontFamily="{x:Static local:StudioType.Family}" FontWeight="Medium" FontSize="13" Typography.NumeralAlignment="Tabular"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Window.Resources>
+        <Style x:Key="LibraryRow" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource NeutralKeyFocus}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="11,6"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid>
+                            <Border x:Name="Hover" CornerRadius="10" Background="{DynamicResource LcdRecessedFill}" Opacity="0" IsHitTestVisible="False"/>
+                            <Border x:Name="Chosen" CornerRadius="10" Background="{DynamicResource StudioVoiceFill}" Opacity="0" IsHitTestVisible="False"/>
+                            <Border x:Name="Row" Background="{TemplateBinding Background}" CornerRadius="10"
+                                    BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                            </Border>
+                            <Border x:Name="SelectionMark" Width="3" Height="14" CornerRadius="1.5" HorizontalAlignment="Left"
+                                    VerticalAlignment="Center" Margin="3,0,0,0" Background="{DynamicResource TextBrush}"
+                                    Opacity="0" IsHitTestVisible="False"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="local:Motion.Level" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Hover" Property="local:Motion.Level" Value="0"/>
+                                <Setter TargetName="Chosen" Property="local:Motion.Level" Value="1"/>
+                                <Setter TargetName="SelectionMark" Property="local:Motion.Level" Value="1"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="PickerRoot" Background="{DynamicResource StudioEditorFill}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <local:FrostedPanel Grid.RowSpan="3" IsHitTestVisible="False"/>
+        <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="16,10,16,13">
+            <StackPanel>
+                <DockPanel LastChildFill="True" Margin="0,0,0,10">
+                    <TextBlock DockPanel.Dock="Left" Text="音色库" FontSize="22" FontWeight="Bold" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="AppliedName" Style="{StaticResource FieldCaption}" FontSize="12"
+                               TextTrimming="CharacterEllipsis" TextAlignment="Right" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel>
+                    <ComboBox x:Name="CategoryBox" DockPanel.Dock="Right" Width="100" Margin="8,0,0,0"
+                              AutomationProperties.Name="音色分类" Visibility="Collapsed"/>
+                    <Border CornerRadius="18" BorderThickness="1" Padding="13,0,4,0" MinHeight="36">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource LcdRecessedFill}"/>
+                                <Setter Property="BorderBrush" Value="Transparent"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=SearchBox}" Value="True">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource ButtonRim}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DockPanel>
+                            <Button x:Name="ClearSearchButton" DockPanel.Dock="Right" Width="28" Height="28" Margin="0" Padding="0"
+                                    AutomationProperties.Name="清除搜索" ToolTip="清除搜索">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SegmentedButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <local:Symbol Glyph="Close" Size="14"/>
+                            </Button>
+                            <Grid>
+                                <TextBox x:Name="SearchBox" AutomationProperties.Name="搜索音色" Background="Transparent"
+                                         Margin="0" Padding="0" BorderThickness="0" ToolTip="按名称或音色编号搜索 (Ctrl+F)">
+                                    <TextBox.Template>
+                                        <ControlTemplate TargetType="TextBox">
+                                            <Border Background="Transparent">
+                                                <ScrollViewer x:Name="PART_ContentHost" Margin="23,0,0,0" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </TextBox.Template>
+                                </TextBox>
+                                <local:Symbol Glyph="Search" Size="17" HorizontalAlignment="Left">
+                                    <local:Symbol.Style>
+                                        <Style TargetType="{x:Type local:Symbol}">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=SearchBox}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </local:Symbol.Style>
+                                </local:Symbol>
+                                <TextBlock Text="搜索名称或编号" Margin="23,0,0,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource FieldCaption}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                </DockPanel>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border x:Name="Sidebar" Width="136" Background="{DynamicResource DialogSidebarFill}"
+                    BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,1,0" Padding="8,12,8,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="分类" Style="{StaticResource FieldCaption}" FontWeight="SemiBold" Margin="10,0,0,6"/>
+                    <ListBox x:Name="Categories" ItemsSource="{Binding ItemsSource, ElementName=CategoryBox}"
+                             SelectedItem="{Binding SelectedItem, ElementName=CategoryBox, Mode=TwoWay}"
+                             ItemContainerStyle="{StaticResource LibraryRow}" Background="Transparent" Foreground="{DynamicResource TextBrush}"
+                             BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="音色分类"/>
+                </DockPanel>
+            </Border>
+            <Grid Grid.Column="1" Margin="7,10">
+                <ListBox x:Name="Choices" Background="Transparent" Foreground="{DynamicResource TextBrush}" BorderThickness="0" Padding="0"
+                         ScrollViewer.CanContentScroll="False"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         IsSynchronizedWithCurrentItem="False" AutomationProperties.Name="可用音色"
+                         AutomationProperties.HelpText="方向键选择，空格试听，回车应用">
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="12,0,12,0" Height="36">
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" Style="{StaticResource FieldCaption}" FontWeight="SemiBold"/>
+                                        <TextBlock DockPanel.Dock="Left" Margin="7,0,0,0" Text="{Binding ItemCount}" Style="{StaticResource FieldCaption}"
+                                                   FontWeight="Bold" FontSize="12"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource LibraryRow}">
+                            <!-- The icon tile sets the height, so the list keeps its compact rows. -->
+                            <Setter Property="Padding" Value="11,3"/>
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Label}"/>
+                            <Setter Property="AutomationProperties.HelpText" Value="{Binding Id}"/>
+                            <Setter Property="ToolTip" Value="{Binding Id}"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="AutomationProperties.ItemStatus" Value="已选择"/>
+                                </Trigger>
+                                <DataTrigger Binding="{Binding Applied}" Value="True">
+                                    <Setter Property="AutomationProperties.ItemStatus" Value="当前已应用"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0" Orientation="Horizontal"
+                                            VerticalAlignment="Center">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Applied}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <local:Symbol Glyph="Check" Size="14"/>
+                                    <TextBlock Text="已应用" FontSize="12" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <local:Tile Width="28" Height="28" Radius="7" Margin="-3,0,10,0" Fill="{DynamicResource SoundTileFill}">
+                                    <Grid>
+                                        <Image Source="{Binding Icon, Mode=OneTime}" Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        <local:Symbol Glyph="{Binding Glyph, Mode=OneTime}" Size="19"/>
+                                    </Grid>
+                                </local:Tile>
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel x:Name="EmptyMessage" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                    <TextBlock Text="没有匹配的音色" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold"/>
+                    <Button x:Name="ResetFiltersButton" Content="显示全部音色" Style="{StaticResource SegmentedButton}" Margin="0,3,0,0"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <Border Grid.Row="2" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="14,12">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">
+                    <Button Content="取消" IsCancel="True" Style="{StaticResource SegmentedButton}" MinHeight="36"
+                            Padding="12,5" FontSize="13" Margin="0,0,8,0"/>
+                    <Button x:Name="ApplyButton" Content="应用到全部音轨" Margin="0" Style="{StaticResource PrimaryButton}"
+                            MinHeight="36" Padding="16,5" FontSize="13"/>
+                </StackPanel>
+                <Button DockPanel.Dock="Left" x:Name="ListenButton" AutomationProperties.Name="试听所选音色" Margin="0"
+                        MinHeight="36" FontSize="13" Padding="13,5" FontWeight="SemiBold">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <local:Symbol Glyph="Play" Size="14" Tap="Bounce"/>
+                        <TextBlock Text="试听" Margin="6,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <TextBlock x:Name="TrackCaption" Style="{StaticResource FieldCaption}" TextTrimming="CharacterEllipsis" Margin="10,0,0,0"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

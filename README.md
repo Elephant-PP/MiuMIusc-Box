@@ -1,0 +1,84 @@
+# MiuMIusc Box
+
+**English** · A MIDI arranger and player for Windows with a real-time 3D stage. Import a score, assign instruments, edit notes in a piano roll, then watch it performed on one of four animated stages. Plays any SoundFont (`.sf2`). Built with C#, .NET 10 and WPF, no third-party packages. The interface is in Simplified Chinese.
+
+**中文** · Windows 上的 MIDI 编曲与演奏工具。导入乐谱，为每条音轨选择乐器，在钢琴卷帘里编辑音符，再打开舞台看它演出。
+
+![编曲界面](docs/arrange.png)
+
+## 下载
+
+在 [Releases](../../releases/latest) 页面下载 `MusicBox.exe`，双击运行。需要 64 位 Windows 10 或 11（在 Windows 11 上测试），以及 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)。
+
+程序没有代码签名，第一次运行时 Windows 可能会提示“未知发布者”。
+
+## 舞台
+
+按 `F11` 进入舞台，按 `M` 切换四种场景。画面由显卡实时绘制，光只来自正在演奏的声部。深色外观是夜晚，浅色是清晨。
+
+| 音符盒 | Fumo |
+| --- | --- |
+| ![音符盒舞台](docs/stage-blocks.jpg) | ![角色舞台](docs/stage-dolls.jpg) |
+| **管弦** | **钢琴** |
+| ![管弦舞台](docs/stage-orchestra.png) | ![钢琴舞台](docs/stage-piano.jpg) |
+
+## 功能
+
+- **编曲**：多轨总览与钢琴卷帘。播放时也能增删音符、静音、独奏和换音色，声音不中断。
+- **音色**：点右上角文件夹图标，进入「音源」，可以选择任意 SoundFont 音源库。内置音色由物理建模演奏，包含西洋管弦、国风民乐和世界民族乐器。
+- **演奏**：按乐谱执行音量、表情、声像、弯音、踏板、混响、合唱和中途换音色。
+- **混音**：48 kHz 浮点合成，带音乐厅混响。不同乐曲自动调到相近的响度，峰值不超过 −1 dB。
+- **格式**：打开 MIDI、NBS、MusicXML、ABC 和文字简谱。导出 MIDI、NBS、MusicXML 和 48 kHz 24 位 WAV。
+
+![钢琴卷帘](docs/roll.png)
+
+### 让声音更好听
+
+内置音色不含录音。想要真实乐器的声音，请准备一个 SoundFont。推荐免费的 [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS)，下载后在「音源 → 选择 SoundFont…」中载入，程序会记住选择。
+
+## 快捷键
+
+| 键 | 作用 |
+| --- | --- |
+| `空格` | 播放或暂停 |
+| `E` | 切换编曲和卷帘 |
+| `F11` | 进入舞台 |
+| `Ctrl+O` / `Ctrl+S` | 打开 / 保存 |
+| `Ctrl+Z` / `Ctrl+Y` | 撤销 / 重做 |
+| `Q` | 量化到网格 |
+| `↑` `↓` / `←` `→` | 移调 / 移动所选音符 |
+| `F1` | 全部快捷键 |
+| 舞台内 `M` / `V` / `F` / `Esc` | 切换场景 / 配器 / 音符流 / 退出 |
+
+## 从源码编译
+
+安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，然后运行：
+
+```bat
+native\build.cmd
+```
+
+得到单文件程序 `native\MusicBox.exe`。代码结构见 [ARCHITECTURE.md](musicbox-next/ARCHITECTURE.md)。
+
+每一层都有控制台测试程序，用 `dotnet run` 直接运行，例如：
+
+```bat
+dotnet run -c Release --project musicbox-next\MusicBox.Audio.Tests
+```
+
+## 可选素材
+
+以下内容因版权不随本项目提供，缺少时程序会使用自己的替代品：
+
+| 素材 | 放在哪里 | 没有时 |
+| --- | --- | --- |
+| Minecraft 方块材质 | 安装过游戏即可，程序从本机读取，不会复制 | 自绘的方块 |
+| 角色图片（透明背景 PNG，如 `reimu.png`，名称见 [FumoArt.cs](musicbox-next/MusicBox.App/FumoArt.cs)） | 程序旁边的 `fumo` 文件夹 | 自绘的小人偶 |
+| 音符盒录音（16 位单声道 WAV，如 `harp.wav`） | 程序旁边的 `sounds` 文件夹 | 音源库或物理建模 |
+
+## 致谢
+
+- 界面字体 MusicBox Rounded 与 MusicBox Latin 取自 [Resource Han Rounded](https://github.com/CyanoHao/Resource-Han-Rounded)，使用 [SIL OFL 1.1](musicbox-next/MusicBox.App/ThirdParty/ResourceHanRounded.OFL.txt) 许可。
+- 玻璃折射参考了 [liquid-glass](https://github.com/bilalgursen/liquid-glass)，见其 [MIT 许可证](musicbox-next/MusicBox.App/ThirdParty/liquid-glass.LICENSE.txt)。
+- 角色出自[东方 Project](https://www16.big.or.jp/~zun/)，版权归上海爱丽丝幻乐团。本项目是爱好者作品，与原作者无关。
+- Minecraft 是 Mojang Studios 的商标，Roland 与 Yamaha 是各自公司的商标。本项目与这些公司无关。
