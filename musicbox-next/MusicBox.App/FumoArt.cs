@@ -14,7 +14,7 @@ internal static class FumoArt
 {
     /// <summary>
     /// Tier: 0 = 前排半弧（弦乐/弹拨/钢琴/贝斯）, 1 = 中排高台（木管/合唱/钟琴/马林巴）, 2 = 后排高台（管风琴/铜管/电音/定音鼓/鼓组）
-    /// SeatPan: [-1.0, +1.0] 交响音乐厅左→中→右声道排布
+    /// SeatPan: [-1.0, +1.0] 乐团习惯的左右次序，只在声音位置相同时用来分先后
     /// </summary>
     internal sealed record FumoSpec(
         string Id,

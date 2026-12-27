@@ -86,6 +86,7 @@ public sealed partial class StageWindow : Window
             WindowState = WindowState.Maximized;
         }
         ShowInTaskbar = false;
+        WindowChrome.ShowWhenDrawn(this);
         var appIcon = MainWindow.LoadEmbeddedAppIcon();
         if (appIcon != null) Icon = appIcon;
 
@@ -816,7 +817,8 @@ public sealed partial class StageWindow : Window
             // The live scene reads the music on its own beat.
             var now = SceneMode && live != null ? moment : ReadMusic();
             ReadSpectrum(in now, w);
-            if (SceneMode)
+            // The window is laid out once before it can open the scene. The drawn stage must not show up in between.
+            if (SceneMode || owner == 0 && SceneFits && PresentationSource.FromVisual(this) != null)
             {
                 RenderScene(dc, w, h, dpi);
                 DiagnosticsMonitor.Shared.ReportDrawDurationMs(System.Diagnostics.Stopwatch.GetElapsedTime(renderStartStamp).TotalMilliseconds);

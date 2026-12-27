@@ -330,6 +330,8 @@ static class Program
                 CheckFastStart();
                 CheckDenseLane();
                 CheckInstrumentIcons();
+                WindowChecks.Keys(window, Check);
+                await WindowChecks.Opening(window, Check);
                 CheckStageParticles();
                 await BlockTextureChecks.Run(Check);
                 var gain = Field<Slider>(window, "VolumeSlider");
@@ -782,7 +784,7 @@ static class Program
                 }
                 finally { smpteWindow.Close(); if (File.Exists(smptePath)) File.Delete(smptePath); }
                 window.UpdateLayout();
-                if (args.Length > 0)
+                if (args.Length > 0 && !stageOnly && !withoutStage)
                 {
                     var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
                     image.Render(window);

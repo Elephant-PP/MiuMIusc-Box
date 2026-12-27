@@ -197,8 +197,7 @@
                             </Grid.ColumnDefinitions>
                             <local:Symbol Glyph="{TemplateBinding local:Symbol.Icon}" Size="19" Margin="-1,0,0,0" HorizontalAlignment="Left"/>
                             <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="2" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
-                                       Text="{TemplateBinding AutomationProperties.AcceleratorKey}"/>
+                            <local:KeyCaps Grid.Column="2" Margin="8,2,0,0" Keys="{TemplateBinding AutomationProperties.AcceleratorKey}"/>
                         </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>

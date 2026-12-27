@@ -102,6 +102,13 @@ public sealed class AudioEngine : IDisposable
         finally { Monitor.Exit(gate); }
     }
     public double Clock => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+    /// <summary>一个鼓件在整套鼓里偏左还是偏右，由音源决定。不是鼓，或音源还在载入时返回 0。</summary>
+    public float KitSide(ProjectTrack track, int? channel, int key)
+    {
+        var (drum, voice) = Mixer.ResolveNoteVoice(track, channel);
+        return drum && bank.IsCompletedSuccessfully ? bank.Result.KitSide(voice, track.Program, key) : 0;
+    }
+
     /// <summary>Resolve the same channel override and preset as the playback mixer.</summary>
     public static (bool Drum, string Voice) ResolveNoteVoice(ProjectTrack track, int? channel) =>
         Mixer.ResolveNoteVoice(track, channel);
@@ -248,7 +255,7 @@ public sealed class AudioEngine : IDisposable
     public void Play(double from) { Seek(from); Play(); }
 
     /// <summary>实时试听单音（点击琴键、画音符、拖动音高或切换音色时即时发声，不改变走带播放头位置）。</summary>
-    public void Audition(ProjectTrack track, int pitch, int velocity = 100, double durationSeconds = 0.28, int trackIndex = 0, int? noteChannel = null)
+    public void Audition(ProjectTrack track, int pitch, int velocity = 100, double durationSeconds = 0.28, int trackIndex = 0, int? noteChannel = null, float side = 0)
     {
         // 试听是用户主动点击，静音轨也应当能听到所选音色
         if (track == null || !double.IsFinite(durationSeconds)) return;
@@ -260,7 +267,7 @@ public sealed class AudioEngine : IDisposable
             if (playing && mixer != null)
             {
                 // 播放中试听：时长按倍速换算，保证听到的长度与暂停时一致
-                mixer.TriggerImmediate(track.Program, isDrum, pitch, velocity, voiceId, durationSeconds * speed, trackIndex);
+                mixer.TriggerImmediate(track.Program, isDrum, pitch, velocity, voiceId, durationSeconds * speed, trackIndex, side);
                 return;
             }
             if (outputFailed) return; // 没有声卡时静默跳过试听
@@ -271,7 +278,7 @@ public sealed class AudioEngine : IDisposable
                 auditionMixer.VoiceStarted = (mcId, tIdx, p, v) => LastVoiceHit[mcId] = (Clock, tIdx, p, v);
             }
             auditionMixer.Volume = volume;
-            auditionMixer.TriggerImmediate(track.Program, isDrum, pitch, velocity, voiceId, durationSeconds, trackIndex);
+            auditionMixer.TriggerImmediate(track.Program, isDrum, pitch, velocity, voiceId, durationSeconds, trackIndex, side);
             auditioning = true;
             auditionLatest = Clock + durationSeconds + 6;
             WakeWorkerLocked();

@@ -63,6 +63,7 @@ internal static unsafe class EngineChecks
     {
         SoundFonts(directory);
         Controls(directory);
+        Places(directory);
         Levels(directory);
         Quality();
         Percussion();
@@ -190,6 +191,68 @@ internal static unsafe class EngineChecks
         var after = Render(mixer, .9);
         Assert(Rms(before, .2, .7) > .01 && Rms(after, .3, .8) > .01 && Math.Abs(Db(Rms(before, .2, .7) / Rms(after, .3, .8))) < 40, "A program change silenced the track");
         Console.WriteLine("PASS volume, expression, pan, pitch bend, bend range and program changes");
+    }
+
+    /// <summary>舞台按 SoundField 排座，混音器也按它发声，两边必须一致。</summary>
+    private static void Places(string directory)
+    {
+        var bank = new SampleBank();
+        bank.Use(new SoundFont(Path.Combine(directory, "test.sf2")));
+        ProjectDocument Band()
+        {
+            var project = Song("gm", 0, (0, 3, 57, 100));
+            var first = project.Tracks[0];
+            foreach (int program in new[] { 40, 40, 73, 33, 56 })
+                project.Tracks.Add(new() { Voice = "gm", Program = program, Notes = [new() { Tick = 0, Duration = 1440, Pitch = 57, Velocity = 100 }] });
+            project.Tracks.Add(new() { Voice = "gm", IsDrum = true, Channel = 9, Notes = [new() { Tick = 0, Duration = 60, Pitch = 36, Velocity = 100 }] });
+            // 一条音轨里另有一个通道
+            first.Notes.Add(new() { Tick = 480, Duration = 480, Pitch = 60, Velocity = 100, Channel = 3 });
+            return project;
+        }
+        // 单独播放一轨，用左右音量算出听到的位置
+        double Heard(ProjectDocument project, int track, double from, double to)
+        {
+            foreach (var other in project.Tracks) other.Soloed = false;
+            project.Tracks[track].Soloed = true;
+            var sound = Render(new Mixer(project, bank), to);
+            project.Tracks[track].Soloed = false;
+            return Math.Atan2(Rms(sound, from, to, 1), Rms(sound, from, to, 0)) / (Math.PI / 4) - 1;
+        }
+
+        var band = Band();
+        foreach (var track in band.Tracks) track.Controls = [new(0, TrackControl.Reverb, 1), new(0, TrackControl.Chorus, 0)];
+        var field = new SoundField(band);
+        var seats = Enumerable.Range(0, band.Tracks.Count).Select(t => field.At(t, null, 0)).ToArray();
+        Assert(!field.Written && seats.Distinct().Count() > 4 && seats[^1] == 0 && Math.Abs(seats[1] - seats[2]) > .1, "Instruments without a written place are not spread");
+        for (int t = 0; t < 6; t++)
+        {
+            double heard = Heard(band, t, .3, .9);
+            Assert(Math.Abs(heard - seats[t]) < .12, $"Track {t} sounds at {heard:F2} but stands at {seats[t]:F2}");
+        }
+        band.Tracks[1].Muted = band.Tracks[4].Muted = true;
+        band.Tracks[2].Soloed = true;
+        var silent = new SoundField(band);
+        Assert(Enumerable.Range(0, seats.Length).All(t => silent.At(t, null, 0) == seats[t]), "Muting a track moved the others");
+
+        // 写了声像就按乐谱，途中可以移动；没有写的声部在中间。通道 3 只听自己的控制
+        band = Band();
+        band.Tracks[0].Controls = [new(0, TrackControl.Pan, 0, 0), new(960, TrackControl.Pan, 127, 0), new(0, TrackControl.Pan, 100, 3), new(0, TrackControl.Reverb, 1)];
+        band.Tracks[0].Channel = 0;
+        field = new SoundField(band);
+        Assert(field.Written && field.At(0, null, 0) == -1 && field.At(0, null, 959) == -1 && field.At(0, null, 960) == 1 && field.At(1, null, 0) == 0 &&
+               Math.Abs(field.At(0, 3, 500) - 36 / 63f) < 1e-6 && field.At(99, null, 0) == 0, "Written places are not followed");
+        band.Tracks[0].Notes.RemoveAt(1);
+        Assert(Heard(band, 0, .3, .9) < -.7 && Heard(band, 0, 2.4, 2.9) > .7, "The sound did not move with its place");
+
+        // 试听音从指定的位置发出
+        foreach (float side in new[] { -.8f, 0, .8f })
+        {
+            var mixer = new Mixer(ProjectDocument.CreateEmpty(), bank);
+            mixer.TriggerImmediate(0, false, 57, 100, "gm", .6, 0, side);
+            var sound = Render(mixer, .6);
+            Assert(Math.Abs(Math.Atan2(Rms(sound, .1, .5, 1), Rms(sound, .1, .5, 0)) / (Math.PI / 4) - 1 - side) < .15, $"The audition does not sound from {side}");
+        }
+        Console.WriteLine("PASS every part sounds from the place where the stage puts it");
     }
 
     private static void Levels(string directory)

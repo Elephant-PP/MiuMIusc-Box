@@ -335,7 +335,7 @@ internal static class VoiceCatalog
     /// Tier 0 = 前排半弧（弦乐、弹拨与钢琴首席），
     /// Tier 1 = 中排高台（木管、钟琴与合唱声乐席），
     /// Tier 2 = 后排高台（铜管、电音与打击乐定音鼓席）；
-    /// SeatPan ∈ [-1.0, +1.0] 对应声道左→中→右排布。
+    /// SeatPan ∈ [-1.0, +1.0] 是乐团习惯的左右次序。左右位置由声音决定（SoundField），只有声音位置相同时才用它分先后。
     /// </summary>
     internal static (int Tier, double SeatPan, string SectionName) SymphonySeatFor(ProjectTrack track)
     {

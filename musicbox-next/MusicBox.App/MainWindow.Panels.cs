@@ -111,6 +111,7 @@ public partial class MainWindow
             res["StudioEmblemInk"] = contrast ? SystemColors.HighlightTextBrush : light ? Brushes.White : ColorBrush("#1C1C1E");
             res["PanelFill"] = contrast ? SystemColors.WindowBrush : (glass ? Gradient(panelTop, panelBot, 90) : ColorBrush(basePanel));
             res["PopoverFill"] = contrast ? SystemColors.WindowBrush : ColorBrush(glass ? popoverBg : panel);
+            (res["KeyFace"], res["KeyEdge"]) = KeyCaps.Tones(light, contrast, true);
             res["TextBrush"] = contrast ? SystemColors.WindowTextBrush : ColorBrush(light ? "#1C1C1E" : "#FFFFFF");
             res["MutedBrush"] = contrast ? SystemColors.WindowTextBrush : ColorBrush(light ? "#3A3A3C" : "#DCDCE1");
             res["SubtleBrush"] = contrast ? SystemColors.ControlTextBrush : ColorBrush(light ? "#48484A" : "#C7C7CC");
@@ -1012,10 +1013,7 @@ public partial class MainWindow
         }
     }
 
-    void ShowHelp() => WindowChrome.ShowAlert(
-        this,
-        "空格　播放 / 暂停　　Home　回到开头\n时间轴与音轨　拖动预览，松开定位，Esc 取消\nE　切换多轨编曲与钢琴卷帘\n演奏键盘　左右键选音，Enter 试奏，开启写入后按键录入\n悬停右下角播放键可调速、快进 5 秒或调整音量\nCtrl+N / O / S：新建 / 打开 / 保存工程\nCtrl+Z / Y：撤销 / 重做　Ctrl+,：首选项与分辨率设置\nF3：开启/关闭性能监视器\nCtrl+C / V / D：复制 / 粘贴 / 就地复制\nCtrl+A：全选　Delete：删除　Esc：取消选择\n方向键：移动音符　Shift+上下：移八度\n+ / - 或 Alt+滚轮：增减音符力度　V：展开/收起力度栏\nQ：量化对齐　F11：全屏演出舞台模式\n滚轮：纵向滚动　Shift+滚轮：横向滚动　Ctrl+滚轮：横向缩放\n中键拖动：自由平移画布　Shift+左键拖动：框选音符",
-        "MiuMiusc Box · 快捷键指南");
+    void ShowHelp() => new ShortcutGuide(this).ShowDialog();
 
     bool showingStage;
 

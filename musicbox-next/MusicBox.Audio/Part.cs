@@ -148,7 +148,7 @@ internal sealed class Part
     };
 
     private float TargetGain => Square(controls[TrackControl.Volume] / 127f) * Square(controls[TrackControl.Expression] / 127f);
-    private float TargetPan => Panned ? Math.Clamp((controls[TrackControl.Pan] - 64) / 63f, -1, 1) : Seat;
+    private float TargetPan => Panned ? SoundField.Side(controls[TrackControl.Pan]) : Seat;
     private float TargetReverb => Roomed ? Math.Max(controls[TrackControl.Reverb] / 127f, Room * .25f) : Room;
     private static float Square(float x) => x * x;
 

@@ -93,7 +93,7 @@ public sealed partial class StageWindow
                 {
                     var spec = FumoArt.Roster[usedFumos[i]];
                     seats.Tier[i] = spec.SymphonyTier;
-                    seats.Pan[i] = spec.SeatPan;
+                    seats.Pan[i] = Beside(fumoHomes[usedFumos[i]].Side, spec.SeatPan);
                 }
                 else
                 {
@@ -101,7 +101,7 @@ public sealed partial class StageWindow
                         ? VoiceCatalog.McBlockSymphonySeat(McBlocks[usedMcBlocks[i]].Id)
                         : VoiceCatalog.SymphonySeatFor(project.Tracks[i]);
                     seats.Tier[i] = seat.Tier;
-                    seats.Pan[i] = seat.SeatPan + (stageMode == 2 ? (i % 3 - 1) * 0.025 : 0);
+                    seats.Pan[i] = Beside(stageMode == 0 ? blockHomes[usedMcBlocks[i]].Side : trackHomes[i].Side, seat.SeatPan);
                 }
             }
             LayoutSymphonyTiers(count, seats.Tier, seats.Pan, w, h, seats.X, seats.Y, seats.Scale,
@@ -110,8 +110,8 @@ public sealed partial class StageWindow
             return seats;
         }
 
-        // Preserve orchestra depth and pan order. Large sections wrap into
-        // multiple rows; a solo performance stays centred at any aspect ratio.
+        // Rows go by instrument, and within a row everyone stands where the sound comes from.
+        // Large sections wrap into multiple rows.
         internal static void LayoutSymphonyTiers(
             int count,
             ReadOnlySpan<int> itemTier,
@@ -171,6 +171,7 @@ public sealed partial class StageWindow
                 }
             }
             occupiedTiers = rows.Count;
+            double wide = StageField.Width(itemPan[..count]);
             int order = 0;
             for (int rank = 0; rank < rows.Count; rank++)
             {
@@ -188,13 +189,16 @@ public sealed partial class StageWindow
                 double bend = row.Count <= 2 ? 0 : Math.Min(18, bandH * .085);
                 double scale = Math.Clamp(Math.Min((cell - 10) / 133, (bandH - bend - labelH - 3) / 124), .05, 2.6);
                 scale *= .93 + .07 * depth;
+                var wanted = new double[row.Count];
+                for (int j = 0; j < row.Count; j++) wanted[j] = center + Math.Clamp(itemPan[row.Items[row.First + j]] * wide, -1, 1) * (available - cell) * .5;
+                StageField.Spread(wanted, cell, left + cell * .5, left + available - cell * .5, wanted);
                 for (int j = 0; j < row.Count; j++)
                 {
                     int id = row.Items[row.First + j];
-                    double u = row.Count <= 1 ? 0 : 2d * j / (row.Count - 1) - 1;
+                    double u = (wanted[j] - center) / (available * .5);
                     double spare = Math.Max(0, bandH - bend - labelH - 124 * scale);
                     outDrawOrder[order++] = id;
-                    outX[id] = center + (j - (row.Count - 1) * .5) * cell;
+                    outX[id] = wanted[j];
                     outY[id] = bottom - labelH - bend * u * u - spare * .45;
                     outScale[id] = scale;
                     outBandTop[id] = top;

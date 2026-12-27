@@ -16,8 +16,12 @@ public sealed partial class StageWindow
         StagePoster.Column[] columns = [];
         StagePoster.Lettering letters;
         StagePoster.Riser[] risers = [];
-        // Everyone keeps the column of the first moment, even when the voices change.
         (int Tier, double Pan)[] posterSeats = [];
+        // Each rank from left to right.
+        int[][] ranks = [];
+        double[] columnRest = [], columnAside = [], columnAt = [];
+        // The places the columns were made for. Other voices can sound from elsewhere.
+        Home[]? posterHomes;
         // 1 for a track that can be heard, on its way to 0 for one that is muted.
         double[] voiced = [];
         (int Low, int High)[] spans = [];
@@ -136,8 +140,21 @@ public sealed partial class StageWindow
                 risers = new StagePoster.Riser[count];
                 voiced = new double[count];
                 Array.Fill(voiced, 1);
-                posterSeats = project.Tracks.Take(count).Select(t => VoiceCatalog.SymphonySeatFor(t) is var seat ? (seat.Tier, seat.SeatPan) : default).ToArray();
                 spans = project.Tracks.Take(count).Select(t => t.Notes.Count == 0 ? (60, 60) : (t.Notes.Min(n => n.Pitch), t.Notes.Max(n => n.Pitch))).ToArray();
+            }
+            if (posterHomes != trackHomes)
+            {
+                posterHomes = trackHomes;
+                // A seat at the front or the back, once taken, is kept when the voices change.
+                var seats = project.Tracks.Take(count).Select((t, i) => VoiceCatalog.SymphonySeatFor(t) is var seat
+                    ? (posterSeats.Length == count ? posterSeats[i].Tier : seat.Tier, Beside(trackHomes[i].Side, seat.SeatPan)) : default).ToArray();
+                bool moved = posterSeats.Length != count || seats.Zip(posterSeats).Any(p => Math.Abs(p.First.Item2 - p.Second.Pan) > .02);
+                if (moved)
+                {
+                    // The columns sink and come up again in their new places.
+                    if (posterSeats.Length == count) BeginArrival(audio.Clock);
+                    (posterSeats, posterKey) = (seats, default);
+                }
             }
             var key = (w, h, scale, count);
             bool laidOut = posterKey == key;
@@ -146,10 +163,13 @@ public sealed partial class StageWindow
                 posterKey = key;
                 columns = StagePoster.Arrange(posterSeats.Select(s => s.Tier).ToArray(), posterSeats.Select(s => s.Pan).ToArray(), w, h, scale, out letters);
                 shades = new float[count];
-                foreach (var rank in Enumerable.Range(0, count).GroupBy(i => columns[i].Bottom))
+                ranks = [.. Enumerable.Range(0, count).GroupBy(i => columns[i].Rank).Select(rank => rank.OrderBy(i => columns[i].X).ToArray())];
+                columnRest = Array.ConvertAll(columns, c => c.X);
+                (columnAside, columnAt) = (new double[count], new double[count]);
+                foreach (var rank in ranks)
                 {
                     int last = -1;
-                    foreach (int i in rank.OrderBy(i => columns[i].X))
+                    foreach (int i in rank)
                     {
                         if (last >= 0 && shades[last] == 0 && Alike(PerformerInk(last), PerformerInk(i))) shades[i] = .20f;
                         last = i;
@@ -190,6 +210,36 @@ public sealed partial class StageWindow
 
         // ------------------------------------------------ one frame
 
+        /// <summary>A sound that moves takes its column along, and the neighbours make room.</summary>
+        void FollowSounds(int count, in Moment now, double w, double scale, double elapsed)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (!trackHomes[i].Roams) continue;
+                double sides = 0, weight = 0;
+                if (playingFrame)
+                    foreach (var note in activity[i].Overlapping(now.Tick, now.Tick))
+                    {
+                        double loudness = note.Velocity * note.Velocity;
+                        sides += field!.At(i, note.Channel, now.Tick) * loudness;
+                        weight += loudness;
+                    }
+                columnAside[i] = WalkTo(i, sides, weight, elapsed) * columns[i].Wide;
+            }
+            foreach (var rank in ranks)
+            {
+                double gap = columns[rank[0]].Gap;
+                bool moved = StageField.Follow(rank, columnRest, columnAside, gap, gap / 2, w - gap / 2, columnAt), changed = false;
+                foreach (int i in rank)
+                {
+                    if (columns[i].X == columnAt[i]) continue;
+                    columns[i] = columns[i] with { X = columnAt[i] };
+                    changed = true;
+                }
+                if (moved || changed) StagePoster.Share(columns, rank, w, scale);
+            }
+        }
+
         void ComposePoster(in Moment now, double w, double h, double scale, double elapsed)
         {
             keyTargets.Clear();
@@ -210,6 +260,7 @@ public sealed partial class StageWindow
 
             double arrived = MotionEnabled ? Math.Clamp((now.Clock - arriveAt - .55) / .4, 0, 1) : 1;
             double lookahead = project.Ppq * 6d;
+            FollowSounds(count, in now, w, scale, elapsed);
             for (int i = 0; i < count; i++)
             {
                 var track = project.Tracks[i];
@@ -234,7 +285,7 @@ public sealed partial class StageWindow
                 double land = column.Rest - riser.Calm * swell, top = column.Rest - riser.Level * swell - riser.Kick + risen * (column.Bottom - column.Rest);
                 people[i] = new StageScene.Performer
                 {
-                    Place = new Vector3((float)column.X, (float)top, (float)column.Bottom), Size = (float)column.Width, Ink = ink,
+                    Place = new Vector3((float)column.Middle, (float)top, (float)column.Bottom), Size = (float)column.Width, Ink = ink,
                     Light = (float)Math.Max(Math.Min(1, cue.Pose.GlowStrength), overTarget == i ? .8 : 0), Shown = enter > 0 ? 1 : 0, Turn = (float)Math.Clamp(enter * 4, 0, 1),
                     Layer = i, Foot = (float)column.Name, Lean = (float)Math.Clamp((enter - .35) * 4, 0, 1),
                     Stretch = (float)column.Top, Age = (float)Math.Clamp(cue.Age, 0, 60), Seed = (float)cue.Gain
@@ -262,12 +313,12 @@ public sealed partial class StageWindow
                 }
 
                 double bottom = Math.Min(column.Bottom, h - 64), from = Math.Max(column.Top, 78);
-                targets.Add((new Rect(column.X - column.Width / 2 + .5, from + .5, column.Width - 1, Math.Max(1, bottom - from - 1)), track));
+                targets.Add((new Rect(column.Left + .5, from + .5, column.Width - 1, Math.Max(1, bottom - from - 1)), track));
 
                 if (!showWaterfall || !cue.Audible || arrived <= 0) continue;
                 double perBeat = band * .165, middle = (spans[i].Low + spans[i].High) / 2d, reach = Math.Max(7, (spans[i].High - spans[i].Low) / 2d);
                 // They fall on the instrument, however wide the column is.
-                double span = Math.Min(column.Width * .37, StagePoster.BoardWidth * column.Scale * .48), width = Math.Clamp(span * .18, 3, 15);
+                double span = StagePoster.BoardWidth * column.Scale * .46, width = Math.Clamp(span * .18, 3, 15);
                 foreach (var note in activity[i].Overlapping(now.Tick, now.Tick + lookahead))
                 {
                     if (fallingCount == falling.Length) break;

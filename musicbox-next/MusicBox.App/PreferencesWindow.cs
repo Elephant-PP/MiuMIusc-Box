@@ -104,6 +104,7 @@ public sealed class PreferencesWindow : Window
 
         SetResourceReference(BackgroundProperty, "StudioEditorFill");
         SetResourceReference(ForegroundProperty, "TextBrush");
+        WindowChrome.ShowWhenDrawn(this);
         WindowChrome.Apply(this, MainWindow.IsLightTheme);
 
         var root = new Grid();

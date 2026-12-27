@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,6 +12,7 @@ namespace MusicBox.App;
 /// <summary>为系统标题栏设置应用主题，并显示与编辑器一致的模态对话框。</summary>
 public static class WindowChrome
 {
+    const int Cloak = 13;
     const int UseImmersiveDarkMode = 20;
     const int WindowCornerPreference = 33;
     const int CaptionColor = 35;
@@ -60,6 +62,92 @@ public static class WindowChrome
             ApplyToHandle(window, EventArgs.Empty);
     }
 
+    [DllImport("dwmapi.dll")] static extern int DwmFlush();
+    struct Area { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool GetClientRect(nint window, out Area area);
+    [DllImport("user32.dll")] static extern nint GetDC(nint window);
+    [DllImport("user32.dll")] static extern int ReleaseDC(nint window, nint surface);
+    [DllImport("user32.dll")] static extern int FillRect(nint surface, ref Area area, nint brush);
+    [DllImport("gdi32.dll")] static extern nint CreateSolidBrush(int colour);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(nint item);
+    [DllImport("gdi32.dll")] static extern int GetPixel(nint surface, int x, int y);
+
+    /// <summary>
+    /// Windows shows a new window before WPF has drawn anything in it, which looks like a white flash.
+    /// This keeps the window out of sight until its first picture is there. Call it before the window opens.
+    /// </summary>
+    public static void ShowWhenDrawn(Window window)
+    {
+        const int WmEraseBackground = 0x0014;
+        HwndSource? source = null;
+        int primer = SystemDefault;
+        long renderedAt = 0;
+
+        void Hide(object? sender, EventArgs args)
+        {
+            window.SourceInitialized -= Hide;
+            source = (HwndSource)PresentationSource.FromVisual(window);
+            nint handle = source.Handle;
+            int hidden = 1;
+            if (DwmSetWindowAttribute(handle, Cloak, ref hidden, sizeof(int)) != 0) return;
+            source.AddHook(Prime);
+            window.ContentRendered += Drawn;
+            // The UI thread still has a lot to do when the first picture is ready, and it must not be able to keep the window hidden.
+            new Thread(() => Reveal(handle)) { IsBackground = true, Name = "First picture" }.Start();
+        }
+        // Fills the bare window with its background, one shade of blue off, so that the first picture can be told from it.
+        IntPtr Prime(IntPtr handle, int message, IntPtr surface, IntPtr unused, ref bool handled)
+        {
+            if (message != WmEraseBackground) return IntPtr.Zero;
+            int colour = Caption(window.Background);
+            if (colour == SystemDefault || !GetClientRect(handle, out var area)) return IntPtr.Zero;
+            colour ^= 0x010000;
+            nint brush = CreateSolidBrush(colour);
+            FillRect(surface, ref area, brush);
+            DeleteObject(brush);
+            Volatile.Write(ref primer, colour);
+            handled = true;
+            return 1;
+        }
+        void Drawn(object? sender, EventArgs args)
+        {
+            window.ContentRendered -= Drawn;
+            source!.RemoveHook(Prime);
+            Volatile.Write(ref renderedAt, Stopwatch.GetTimestamp());
+        }
+        void Reveal(nint handle)
+        {
+            long start = Stopwatch.GetTimestamp();
+            int late = 0;
+            while (Stopwatch.GetElapsedTime(start).TotalSeconds < 1.5)
+            {
+                if (DwmFlush() != 0) Thread.Sleep(5);
+                int bare = Volatile.Read(ref primer);
+                if (bare != SystemDefault && !Shows(handle, bare)) break;
+                // On inactive desktops GetPixel can keep returning the primer even after
+                // WPF rendered the window. Give the compositor time to present that frame.
+                long drawn = Volatile.Read(ref renderedAt);
+                if (drawn != 0 && ++late > 3 &&
+                    (bare == SystemDefault || Stopwatch.GetElapsedTime(drawn).TotalMilliseconds >= 500)) break;
+            }
+            int hidden = 0;
+            DwmSetWindowAttribute(handle, Cloak, ref hidden, sizeof(int));
+        }
+
+        window.SourceInitialized += Hide;
+    }
+
+    // True while the window has nothing but one colour. A window that is gone has no pixels at all.
+    static bool Shows(nint window, int colour)
+    {
+        if (!GetClientRect(window, out var area)) return false;
+        nint surface = GetDC(window);
+        bool same = true;
+        for (int i = 1; i < 4 && same; i++) same = GetPixel(surface, area.Right * i / 4, area.Bottom * i / 4) == colour;
+        ReleaseDC(window, surface);
+        return same;
+    }
+
     public static void ShowAlert(Window? owner, string message, string title = "MiuMiusc Box")
     {
         ShowConfirm(owner, message, title, false, true);
@@ -89,6 +177,7 @@ public static class WindowChrome
             UseLayoutRounding = true,
             SnapsToDevicePixels = true
         };
+        ShowWhenDrawn(dlg);
         Apply(dlg, MainWindow.IsLightTheme);
 
         var content = new StackPanel();

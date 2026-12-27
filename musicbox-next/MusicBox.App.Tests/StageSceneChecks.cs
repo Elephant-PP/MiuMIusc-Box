@@ -20,6 +20,7 @@ static class StageSceneChecks
         var programs = StageShaders.Load();
         check(StageScene.Entries.All(programs.ContainsKey) && programs.Count == StageScene.Entries.Count(), "每个着色器程序都已打包");
         FrameTimes(check);
+        Fields(check);
         Places(check);
         Posters(check);
         Risers(check);
@@ -35,6 +36,64 @@ static class StageSceneChecks
         check(Is(Beats(120, 60), 1) && Is(Beats(240, 165), 1), "帧率不会高过屏幕的刷新率");
         check(Is(StageFrameTimer.Beat(60, 1 / 90d), 1 / 60d) && Is(StageFrameTimer.Beat(120, 1 / 165d), 1 / 120d) &&
               Is(StageFrameTimer.Beat(60, 0), 1 / 60d) && Is(StageFrameTimer.Beat(60, double.NaN), 1 / 60d), "没有相近的整数倍，或不知道刷新率时，照原定帧率走");
+    }
+
+    static void Fields(Action<bool, string> check)
+    {
+        var random = new Random(7);
+        string fault = "";
+        for (int round = 0; round < 400; round++)
+        {
+            int count = 1 + round % 9;
+            var wanted = Enumerable.Range(0, count).Select(_ => random.NextDouble() * 2.4 - 1.2).Order().ToArray();
+            double gap = random.NextDouble() * .5;
+            var places = new double[count];
+            StageField.Spread(wanted, gap, -1, 1, places);
+            double room = count > 1 ? Math.Min(gap, 2d / (count - 1)) : 0;
+            double Off(double[] at) => at.Zip(wanted, (a, b) => (a - b) * (a - b)).Sum();
+            if (places.Any(p => p < -1 - 1e-9 || p > 1 + 1e-9)) fault += "出界；";
+            for (int i = 1; i < count; i++) if (places[i] - places[i - 1] < room - 1e-9) fault += "太挤；";
+            // Nobody gets closer to the wishes by moving on.
+            for (int tries = 0; tries < 60; tries++)
+            {
+                double[] other = [.. places];
+                for (int i = tries % count; i < count && random.Next(3) > 0; i++) other[i] += (random.NextDouble() - .5) * .1;
+                if (other.All(p => p is >= -1 and <= 1) && Enumerable.Range(1, count - 1).All(i => other[i] - other[i - 1] >= room) && Off(other) < Off(places) - 1e-9) fault += "还能更近；";
+            }
+
+            // Those at rest stay, and nobody jumps when a sound sets off.
+            int[] row = [.. Enumerable.Range(0, count)];
+            var now = new double[count];
+            var aside = new double[count];
+            if (StageField.Follow(row, places, aside, room, -1, 1, now) || !now.SequenceEqual(places)) fault += "没人走动时也挪了位；";
+            aside[random.Next(count)] = random.NextDouble() < .5 ? -.01 : .01;
+            StageField.Follow(row, places, aside, room, -1, 1, now);
+            if (now.Zip(places).Any(p => Math.Abs(p.First - p.Second) > .0101)) fault += "一步跳得太远；";
+        }
+        for (int round = 0; round < 60; round++)
+        {
+            int rows = 1 + round % 5, columns = rows + random.Next(3);
+            var cost = new double[rows, columns];
+            for (int r = 0; r < rows; r++) for (int c = 0; c < columns; c++) cost[r, c] = random.NextDouble();
+            double Least(int r, int taken) => r == rows ? 0 : Enumerable.Range(0, columns).Where(c => (taken & 1 << c) == 0).Min(c => cost[r, c] + Least(r + 1, taken | 1 << c));
+            var chosen = StageField.Assign(cost);
+            if (chosen.Distinct().Count() != rows || Math.Abs(chosen.Select((c, r) => cost[r, c]).Sum() - Least(0, 0)) > 1e-9) fault += "座位分配不是最好的；";
+        }
+        check(fault == "", "站位尽量靠近声音、互不相碰，声音移动时没人突然跳开" + (fault == "" ? "" : "：" + fault[..Math.Min(200, fault.Length)]));
+
+        double[] sides = [.6, -1, 0, 1, -.5];
+        int[] tier = [1, 1, 1, 1, 1];
+        bool Fits(double[] x, double middle) => Math.Abs(x[2] - middle) < 1e-3 && x[1] < x[4] && x[4] < x[2] && x[2] < x[0] && x[0] < x[3];
+        check(Fits(Array.ConvertAll(StagePlaces.Arrange(tier, sides, false, 1.78f), s => s.X), 0) && Fits(Array.ConvertAll(StagePlaces.Arrange(tier, sides, true, 1.78f), s => s.X), 0) &&
+              Fits(Array.ConvertAll(StagePoster.Arrange(tier, sides, 1280, 720, 1, out _), c => c.X), 640), "从左到右的次序就是声音的次序，正中的声音站在正中");
+    }
+
+    /// <summary>How well the places follow the sounds: 1 is perfect.</summary>
+    static double Likeness(double[] a, double[] b)
+    {
+        double ma = a.Average(), mb = b.Average(), ab = 0, aa = 0, bb = 0;
+        for (int i = 0; i < a.Length; i++) { ab += (a[i] - ma) * (b[i] - mb); aa += (a[i] - ma) * (a[i] - ma); bb += (b[i] - mb) * (b[i] - mb); }
+        return ab / Math.Sqrt(aa * bb);
     }
 
     static readonly float[] Aspects = [1.25f, 1.5f, 1.78f, 2.4f, 3.6f];
@@ -74,6 +133,21 @@ static class StageSceneChecks
                             // Whoever stands in front may cover a corner, but never the middle of anyone behind.
                             if (stands[i].At.Z < stands[j].At.Z && Math.Abs(a.X - b.X) < a.Half && Math.Abs(a.Y - b.Y) < a.Tall) fault += Name("挡住后排");
                         }
+
+                    if (count > 2 && Likeness(pan, Array.ConvertAll(stands, s => s.X)) < .85) fault += Name($"站位和声音对不上 {Likeness(pan, Array.ConvertAll(stands, s => s.X)):0.00}");
+                    // However the sounds move, nobody leaves the picture or walks into a neighbour.
+                    var random = new Random(count);
+                    var (rest, aside, now) = (Array.ConvertAll(stands, s => s.X), new double[count], new double[count]);
+                    for (int step = 0; step < 6; step++)
+                    {
+                        for (int i = 0; i < count; i++) aside[i] = (random.NextDouble() * 2 - 1) * stands[i].Wide * (step % 2);
+                        foreach (var row in Enumerable.Range(0, count).GroupBy(i => stands[i].Row).Select(r => r.OrderBy(i => rest[i]).ToArray()))
+                        {
+                            var one = stands[row[0]];
+                            StageField.Follow(row, rest, aside, StagePlaces.Gap(one), -StagePlaces.Edge(one), StagePlaces.Edge(one), now);
+                            if (row.Any(i => Math.Abs(now[i]) + stands[i].Half > 1) || row.Zip(row.Skip(1)).Any(p => now[p.Second] - now[p.First] < 2 * one.Half - 1e-6)) fault += Name("走动时相碰");
+                        }
+                    }
                 }
         check(fault == "", "1–24 席在五种画面比例下都在画面内、不相碰、不挡住后排" + (fault == "" ? "" : "：" + fault[..Math.Min(300, fault.Length)]));
     }
@@ -94,7 +168,7 @@ static class StageSceneChecks
                         double edge = 0;
                         foreach (var c in rank.OrderBy(c => c.X))
                         {
-                            double left = c.X - c.Width / 2, right = c.X + c.Width / 2;
+                            double left = c.Left, right = c.Left + c.Width;
                             if (Math.Abs(left - edge) > .01) fault += Name("色柱之间有缝或重叠");
                             if (Math.Abs(right * snap - Math.Round(right * snap)) > .01) fault += Name("边缘不在像素上");
                             edge = right;
@@ -104,7 +178,8 @@ static class StageSceneChecks
                     if (columns.Any(c => !(c.Top <= c.Highest && c.Highest < c.Rest && c.Rest < c.Name && c.Name + letters.Height <= c.Bottom + .5)))
                         fault += Name("高低次序错乱");
                     if (count <= 40 && columns.Any(c => c.Highest - StagePoster.BoardHeight * c.Scale < Math.Max(74, c.Top) - 1)) fault += Name("乐器顶到上缘");
-                    if (count <= 40 && columns.Any(c => StagePoster.BoardWidth * c.Scale > c.Width)) fault += Name("乐器比色柱宽");
+                    if (count <= 40 && columns.Any(c => c.X - StagePoster.BoardWidth * c.Scale / 2 < c.Left - .5 || c.X + StagePoster.BoardWidth * c.Scale / 2 > c.Left + c.Width + .5)) fault += Name("乐器超出色柱");
+                    if (count is > 2 and <= 64 && Likeness(pan, Array.ConvertAll(columns, c => c.X)) < .85) fault += Name($"站位和声音对不上 {Likeness(pan, Array.ConvertAll(columns, c => c.X)):0.00}");
                 }
         check(fault == "", "1–256 条音轨的海报都铺满画面、边缘落在像素上、乐器不出界" + (fault == "" ? "" : "：" + fault[..Math.Min(300, fault.Length)]));
     }
@@ -178,6 +253,42 @@ static class StageSceneChecks
         return [.. Enumerable.Range(0, raw.Length / 4).Select(i => (raw[i * 4 + 2], raw[i * 4 + 1], raw[i * 4]))];
     }
 
+    // One of three wanders from the left to the right after two seconds.
+    static async Task Moving(Action<bool, string> check)
+    {
+        var song = Song();
+        song.Tracks[0].Controls = [new(0, TrackControl.Pan, 0), new(960 * 2, TrackControl.Pan, 127)];
+        song.Tracks[1].Controls = [new(0, TrackControl.Pan, 64)];
+        song.Tracks[2].Controls = [new(0, TrackControl.Pan, 100)];
+        using var audio = new AudioEngine { Volume = 0, Loop = true };
+        audio.SetProject(song);
+        foreach (int mode in new[] { 0, 1, 2 })
+        {
+            var window = Open(song, audio, 1, mode);
+            object stage = Get(window, "stage")!;
+            await Until(() => Get(stage, "live") is StageLive { Shown: true });
+            string field = mode == 2 ? "columnAt" : "standAt";
+            double[] At() => [.. (double[])Get(stage, field)!];
+            async Task<double[]> Hear(double time)
+            {
+                audio.Seek(time);
+                audio.Play();
+                await Task.Delay(1500);
+                var at = At();
+                audio.Pause();
+                return at;
+            }
+            var before = await Hear(.2);
+            var after = await Hear(2.2);
+            // The flute belongs to one of them. All the others only make room.
+            int mover = Enumerable.Range(0, before.Length).MaxBy(i => after[i] - before[i]);
+            double width = mode == 2 ? window.ContentActualWidth : 2;
+            check(after[mover] - before[mover] > width * .06 && before.Zip(after).All(p => double.IsFinite(p.First) && double.IsFinite(p.Second)),
+                $"{new[] { "音符盒", "Fumo", "管弦" }[mode]}：声音从左移到右，演奏者跟着走（移动 {(after[mover] - before[mover]) / width:0%}）");
+            window.Close();
+        }
+    }
+
     static async Task Live(Action<bool, string> check)
     {
         var song = Song();
@@ -185,6 +296,8 @@ static class StageSceneChecks
         audio.SetProject(song);
         var window = Open(song, audio, 1, 0);
         object stage = Get(window, "stage")!;
+        // The drawn stage would have listed its blocks here.
+        bool drawnFirst = ((System.Collections.ICollection)Get(stage, "mcTargets")!).Count > 0;
         await Until(() => Get(stage, "scene")!.ToString() != "Opening");
         if (Get(stage, "live") is not StageLive)
         {
@@ -205,6 +318,15 @@ static class StageSceneChecks
         double Brightness((byte R, byte G, byte B)[] picture) => picture.Average(p => (p.R + p.G + p.B) / 3d);
 
         check(await Until(() => Card().Shown), "实时舞台打开后，显卡画的画面到达窗口");
+        check(!drawnFirst, "打开实时舞台时不会先闪出手绘舞台");
+        Set(stage, "curtainAt", audio.Clock + 9);
+        ((UIElement)stage).InvalidateVisual();
+        window.UpdateLayout();
+        var layers = VisualTreeHelper.GetDrawing((Visual)stage).Children;
+        int scene = layers.ToList().FindIndex(d => d is ImageDrawing { ImageSource: System.Windows.Interop.D3DImage });
+        check(scene >= 0 && layers[scene + 1] is GeometryDrawing { Brush: SolidColorBrush { Color.A: > 240 } } cover && cover.Bounds.Width >= window.ContentActualWidth - 1,
+            "幕布完全落下时盖住画面，开场不会先亮一下");
+        Set(stage, "curtainAt", double.NegativeInfinity);
         var names = new[] { ("mcTargets", "音符盒"), ("fumoTargets", "Fumo"), ("targets", "管弦"), ("keyTargets", "钢琴") };
         for (int mode = 0; mode < 4; mode++)
         {
@@ -270,12 +392,14 @@ static class StageSceneChecks
             string fault = "";
             foreach (var c in columns)
             {
-                int row = (int)((c.Bottom - 30) * scale) * image.PixelWidth, from = (int)Math.Ceiling((c.X - c.Width / 2) * scale) + 1, to = (int)((c.X + c.Width / 2) * scale) - 1;
+                int row = (int)((c.Bottom - 30) * scale) * image.PixelWidth, from = (int)Math.Ceiling(c.Left * scale) + 1, to = (int)((c.Left + c.Width) * scale) - 1;
                 var ink = picture[row + from];
                 if (picture.AsSpan(row + from, to - from).ToArray().Any(p => p != ink)) fault += "一条色柱里有不止一种颜色；";
             }
             check(fault == "" && columns.Length == song.Tracks.Count, "管弦：色柱是纯平的单色" + fault);
         }
+
+        await Moving(check);
 
         int ticks = 0;
         double last = (double)Get(stage, "lastFrameClock")!;

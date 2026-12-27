@@ -3,7 +3,8 @@ using System.Numerics;
 namespace MusicBox.App;
 
 /// <summary>
-/// Finds everyone a place above the water. Tier 0 of the orchestra stands in front and 2 at the back.
+/// Finds everyone a place above the water: left or right where the sound comes from, in front or at the back by instrument.
+/// Tier 0 of the orchestra stands in front and 2 at the back.
 /// Pure geometry: positions on screen run from -1 to 1 with y up, and depth is the distance from the eye.
 /// </summary>
 internal static class StagePlaces
@@ -16,9 +17,31 @@ internal static class StagePlaces
 
     /// <param name="At">Centre of a block, or the point below the feet of a doll.</param>
     /// <param name="Order">Counts from the back row to the front, and from the middle of a row outwards.</param>
-    internal readonly record struct Stand(Vector3 At, float Size, int Row, int Order, bool Afloat);
+    /// <param name="X">Place on screen, -1 at the left edge and 1 at the right.</param>
+    /// <param name="Half">Half the width on screen.</param>
+    /// <param name="Wide">How far a sound moves on screen when it goes from the middle to one side.</param>
+    internal readonly record struct Stand(double X, float Half, float Size, int Row, int Order, bool Afloat, bool Doll, Line Line, float Across, double Wide)
+    {
+        public Vector3 At => Place(X);
 
-    readonly record struct Line(float Depth, float Height, float Size);
+        /// <summary>The place in the world for a place in the row.</summary>
+        public Vector3 Place(double x)
+        {
+            // Rows bend away from the eye towards both ends.
+            float bow = (float)(x * x), depth = Line.Depth + bow * 1.1f, height = Line.Height + bow * .035f;
+            float y = EyeHeight + (height - Horizon) * depth / Focal;
+            if (Doll) y = Afloat ? y - Size * .5f : 0;
+            // Nobody dips into the water, however small the window.
+            else y = Math.Max(y, Size * .58f);
+            return new Vector3((float)x * depth / Across, y, depth);
+        }
+    }
+
+    /// <summary>The closest that two in the same row come to each other while they move.</summary>
+    internal static double Gap(in Stand stand) => stand.Half * 2.2;
+    internal static double Edge(in Stand stand) => Reach - stand.Half;
+
+    internal readonly record struct Line(float Depth, float Height, float Size);
 
     static readonly Line[][] BlockRows =
     [
@@ -41,42 +64,83 @@ internal static class StagePlaces
         int count = tier.Length;
         if (count == 0) return [];
         var (tiers, pans) = (tier.ToArray(), pan.ToArray());
+        // Few enough for one row stand where they like. In several rows everyone keeps to a grid at first.
         var (sizes, half) = Rows(count);
-        var lines = (dolls ? DollRows : BlockRows)[sizes.Length - 1];
+        int rows = sizes.Length;
+        var lines = (dolls ? DollRows : BlockRows)[rows - 1];
         float across = Focal / aspect, wide = dolls ? DollWidth : CubeWidth;
 
         // One step of the grid on screen, as wide as the narrowest row allows.
         float step = float.MaxValue;
-        for (int r = 0; r < sizes.Length; r++)
+        for (int r = 0; r < rows; r++)
         {
-            float body = lines[r].Size * wide * across / lines[r].Depth * .5f, last = Spots(sizes[r], half ^ r % 2 == 1)[^1];
-            step = Math.Min(step, body * (sizes.Length == 1 ? 2.7f : 3.9f));
+            float broad = lines[r].Size * wide * across / lines[r].Depth * .5f, last = Spots(sizes[r], half ^ r % 2 == 1)[^1];
+            step = Math.Min(step, broad * (rows == 1 ? 2.7f : 3.5f));
             if (last == 0) continue;
             // Where the full size does not fit, everyone gets smaller along with the step.
-            float full = (Reach - body) / last;
-            step = Math.Min(step, body <= .47f * full ? full : Reach / (last + .47f));
+            float full = (Reach - broad) / last;
+            step = Math.Min(step, broad <= .47f * full ? full : Reach / (last + .47f));
         }
 
-        var everyone = Enumerable.Range(0, count).OrderByDescending(i => tiers[i]).ThenByDescending(i => Math.Abs(pans[i])).ToArray();
-        var stands = new Stand[count];
-        for (int r = 0, seated = 0, order = 0; r < sizes.Length; seated += sizes[r], r++)
+        // Half the width of a performer on screen, and the size in the world.
+        var body = new float[rows];
+        var size = new float[rows];
+        for (int r = 0; r < rows; r++)
         {
-            var row = everyone.AsSpan(seated, sizes[r]).ToArray().OrderBy(i => pans[i]).ToArray();
-            var spots = Spots(sizes[r], half ^ r % 2 == 1);
-            float size = Math.Min(lines[r].Size, .88f * step * lines[r].Depth / (wide * across));
-            bool afloat = !dolls || r < sizes.Length - 1;
-            foreach (int j in Enumerable.Range(0, row.Length).OrderBy(j => Math.Abs(spots[j])))
+            size[r] = Math.Min(lines[r].Size, .88f * step * lines[r].Depth / (wide * across));
+            body[r] = size[r] * wide * across / lines[r].Depth * .5f;
+        }
+
+        // The instrument decides the row, as far as the sound allows it.
+        var rowOf = new int[count];
+        var deepest = Enumerable.Range(0, count).OrderByDescending(i => tiers[i]).ThenByDescending(i => Math.Abs(pans[i])).ToArray();
+        for (int r = 0, k = 0; r < rows; r++)
+            for (int j = 0; j < sizes[r]; j++) rowOf[deepest[k++]] = r;
+
+        var spots = new List<(int Row, float X)>();
+        for (int r = 0; r < rows; r++)
+        {
+            bool shifted = half ^ r % 2 == 1;
+            for (float k = shifted ? .5f : 0; k == 0 || k * step + body[r] <= Reach + 1e-4f; k++)
             {
-                // Rows bend away from the eye towards both ends.
-                float x = spots[j] * step, bow = x * x;
-                float depth = lines[r].Depth + bow * 1.1f, height = lines[r].Height + bow * .035f;
-                float y = EyeHeight + (height - Horizon) * depth / Focal;
-                if (dolls) y = afloat ? y - size * .5f : 0;
-                // Nobody dips into the water, however small the window.
-                else y = Math.Max(y, size * .58f);
-                stands[row[j]] = new Stand(new Vector3(x * depth / across, y, depth), size, r, order++, afloat);
+                spots.Add((r, k * step));
+                if (k > 0) spots.Add((r, -k * step));
             }
         }
+        double width = StageField.Width(pans);
+        var wanted = Array.ConvertAll(pans, p => (float)(Math.Clamp(p * width, -1, 1) * (Reach - body.Max())));
+        var cost = new double[count, spots.Count];
+        for (int i = 0; i < count; i++)
+            for (int s = 0; s < spots.Count; s++)
+            {
+                double aside = spots[s].X - wanted[i], away = spots[s].Row - rowOf[i];
+                cost[i, s] = aside * aside + .11 * away * away;
+            }
+        var spotOf = StageField.Assign(cost);
+        var x = Array.ConvertAll(spotOf, s => spots[s].X);
+        Array.ConvertAll(spotOf, s => spots[s].Row).CopyTo(rowOf, 0);
+
+        // How far apart two performers have to stay. Rows further apart look over each other's heads.
+        float Apart(int i, int j) => rowOf[i] == rowOf[j] ? Math.Max(body[rowOf[i]] * 2.2f, step * .8f) : Math.Abs(rowOf[i] - rowOf[j]) == 1 ? step * .47f : 0;
+        // From the grid everyone moves on, as close as possible to the sound.
+        for (int sweep = 0; sweep < 24; sweep++)
+            for (int k = 0; k < count; k++)
+            {
+                int i = sweep % 2 == 0 ? k : count - 1 - k;
+                float right = Reach - body[rowOf[i]], left = -right;
+                for (int j = 0; j < count; j++)
+                {
+                    if (j == i || Apart(i, j) is var apart && apart == 0) continue;
+                    if (x[j] < x[i]) left = Math.Max(left, x[j] + apart); else right = Math.Min(right, x[j] - apart);
+                }
+                x[i] = Math.Clamp(wanted[i], Math.Min(left, x[i]), Math.Max(right, x[i]));
+            }
+
+        var stands = new Stand[count];
+        int order = 0;
+        for (int r = 0; r < rows; r++)
+            foreach (int i in Enumerable.Range(0, count).Where(i => rowOf[i] == r).OrderBy(i => Math.Abs(x[i])))
+                stands[i] = new Stand(x[i], body[r], size[r], r, order++, !dolls || r < rows - 1, dolls, lines[r], across, width * (Reach - body[r]));
         return stands;
     }
 

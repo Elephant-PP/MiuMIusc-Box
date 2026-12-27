@@ -65,6 +65,7 @@ public partial class MainWindow : Window
         recoveryDirectory = recoveryDirectoryOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MusicBoxNext");
         audio = new(settings.UseSoundFont ? settings.SoundFont : null);
         InitializeComponent();
+        WindowChrome.ShowWhenDrawn(this);
         expandedLibraryMinWidth = LibraryColumn.MinWidth;
         var appIcon = LoadEmbeddedAppIcon();
         if (appIcon != null)

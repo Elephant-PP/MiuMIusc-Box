@@ -331,6 +331,17 @@ public sealed class SampleBank
         }
     }
 
+    /// <summary>一个鼓件的录音放在左右哪里，几段录音叠在一起时取平均。</summary>
+    internal float KitSide(string voice, int program, int key)
+    {
+        if (Resolve(new Part(0, -1, voice, program, true)) is not { } regions) return 0;
+        float sum = 0;
+        int count = 0;
+        foreach (var region in regions)
+            if (region.Covers(key, 100)) { sum += Math.Clamp(region.Gens[Gen.Pan] / 500, -1, 1); count++; }
+        return count == 0 ? 0 : sum / count;
+    }
+
     private Region[]? Find(string voice, int bank, int program, bool drum)
     {
         if (voice == "hw:ym2608") return null;

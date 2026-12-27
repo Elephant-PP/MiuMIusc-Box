@@ -96,7 +96,7 @@ public sealed partial class StageWindow
             else
             {
                 if (stageMode == 3) ComposePiano(in now, w, h, aspect, elapsed);
-                else ComposeEnsemble(in now, w, h, aspect, pointed);
+                else ComposeEnsemble(in now, w, h, aspect, elapsed, pointed);
                 for (int i = 0; i < 32; i++)
                 {
                     var sum = view.Air[i];
@@ -136,6 +136,9 @@ public sealed partial class StageWindow
 
         StagePlaces.Stand[] stands = [];
         int[] backToFront = [];
+        // Each row from left to right.
+        int[][] rows = [];
+        double[] restAt = [], asideNow = [], standAt = [];
         (int Mode, float Aspect, int[] Roster) standsKey;
         readonly bool[] landed = new bool[32];
         static readonly Spring Landing = new(.72, .56);
@@ -156,9 +159,15 @@ public sealed partial class StageWindow
             var tier = new int[roster.Length];
             var pan = new double[roster.Length];
             for (int i = 0; i < roster.Length; i++)
-                (tier[i], pan[i]) = dolls ? (FumoArt.Roster[roster[i]].SymphonyTier, FumoArt.Roster[roster[i]].SeatPan)
-                    : VoiceCatalog.McBlockSymphonySeat(McBlocks[roster[i]].Id) is var seat ? (seat.Tier, seat.SeatPan) : default;
+            {
+                (tier[i], double seat, _) = dolls ? (FumoArt.Roster[roster[i]].SymphonyTier, FumoArt.Roster[roster[i]].SeatPan, "")
+                    : VoiceCatalog.McBlockSymphonySeat(McBlocks[roster[i]].Id);
+                pan[i] = Beside(Homes[roster[i]].Side, seat);
+            }
             stands = StagePlaces.Arrange(tier, pan, dolls, aspect);
+            restAt = Array.ConvertAll(stands, s => s.X);
+            (asideNow, standAt) = (new double[roster.Length], [.. restAt]);
+            rows = [.. Enumerable.Range(0, roster.Length).GroupBy(i => stands[i].Row).Select(row => row.OrderBy(i => restAt[i]).ToArray())];
             backToFront = Enumerable.Range(0, roster.Length).OrderByDescending(i => stands[i].At.Z).ToArray();
         }
 
@@ -166,9 +175,10 @@ public sealed partial class StageWindow
         readonly record struct SeatMark(int Item, Point Below, double TextSize, double Shown, bool Audible);
         readonly List<SeatMark> seatMarks = [];
 
-        void ComposeEnsemble(in Moment now, double w, double h, float aspect, int pointed)
+        void ComposeEnsemble(in Moment now, double w, double h, float aspect, double elapsed, int pointed)
         {
             keyTargets.Clear();
+            LearnKits();
             bool dolls = stageMode == 1;
             var roster = dolls ? usedFumos : usedMcBlocks;
             PlaceEveryone(roster, aspect);
@@ -184,6 +194,12 @@ public sealed partial class StageWindow
             peopleCount = roster.Length;
             Span<int> slot = stackalloc int[heard.Length];
             slot.Fill(-1);
+            for (int s = 0; s < roster.Length; s++) asideNow[s] = WalkTo(roster[s], heard[roster[s]].Sides, heard[roster[s]].Weight, elapsed) * stands[s].Wide;
+            foreach (var row in rows)
+            {
+                var one = stands[row[0]];
+                StageField.Follow(row, restAt, asideNow, StagePlaces.Gap(one), -StagePlaces.Edge(one), StagePlaces.Edge(one), standAt);
+            }
             var lastSpawn = dolls ? fumoSpawnClock : mcBlockSpawnClock;
             for (int k = 0; k < roster.Length; k++)
             {
@@ -196,7 +212,9 @@ public sealed partial class StageWindow
                 var color = PerformerColor(item);
                 var ink = SceneInk(color);
                 double phase = item * 2.4, light = Math.Min(1.3, pose.GlowStrength);
-                var at = stand.At;
+                var at = stand.Place(standAt[s]);
+                // Whoever follows a sound leans into it.
+                double hurry = Math.Clamp(walks[item].Speed * .22, -.16, .16);
                 if (stand.Afloat) at.Y += size * .045f * (float)Math.Sin(worldTime * .9 + phase);
                 if (dolls) at.Y -= live!.Feet[item] * size;
                 float foot = at.Y + live!.Feet[item] * size + .03f;
@@ -212,7 +230,7 @@ public sealed partial class StageWindow
                     if (enter > .28 && !landed[item])
                     {
                         landed[item] = true;
-                        Splash(stand.At, color, .85);
+                        Splash(at, color, .85);
                     }
                 }
                 if (!cue.Audible) shown *= .38;
@@ -223,7 +241,7 @@ public sealed partial class StageWindow
                 people[k] = new StageScene.Performer
                 {
                     Place = at, Size = size, Stretch = (float)Math.Clamp(1 + (pose.ScalePop - 1) * (dolls ? 1.1 : 1.5), .6, 1.4),
-                    Turn = (float)turn, Lean = (float)(-pose.WiggleDeg * Math.PI / 180 * (dolls ? .9 : .7)), Layer = item,
+                    Turn = (float)turn, Lean = (float)(-pose.WiggleDeg * Math.PI / 180 * (dolls ? .9 : .7) - hurry), Layer = item,
                     Ink = ink, Light = (float)(light * Math.Min(1, shown)), Shown = (float)shown,
                     Age = (float)Math.Max(0, cue.Age), Seed = item * .37f % 1, Foot = foot
                 };
@@ -259,10 +277,11 @@ public sealed partial class StageWindow
                 float from = Math.Max(0, low), length = high2 - from;
                 if (length < .02f) continue;
                 float gain = Math.Clamp(note.Velocity / 127f, .2f, 1), size = stand.Size;
-                float top = stand.At.Y + size * (dolls ? .92f : .60f);
+                var under = stand.Place(standAt[s]);
+                float top = under.Y + size * (dolls ? .92f : .60f);
                 falling[fallingCount++] = new StageScene.Note
                 {
-                    Place = new Vector3(stand.At.X + (note.Pitch % 12 - 5.5f) / 5.5f * .29f * size, top + from + length * .5f, stand.At.Z),
+                    Place = new Vector3(under.X + (note.Pitch % 12 - 5.5f) / 5.5f * .29f * size, top + from + length * .5f, under.Z),
                     // At first bars of light fade in, and bars of glass grow out of a thread.
                     Width = (dolls ? .056f : (.105f + .035f * gain) * (float)arrived) * MathF.Sqrt(size), Length = length, Ink = SceneInk(PerformerColor(note.Item)),
                     Heat = (dolls ? (float)arrived : 1) * (low <= 0 ? 1.25f : MathF.Exp(-low * .13f) * (.55f + .45f * gain)), Seed = note.Pitch, Turn = .6f

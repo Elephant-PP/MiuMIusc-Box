@@ -1201,7 +1201,8 @@ float4 PillarPS(Print i) : SV_Target
 {
     Performer p = Cast[i.Which];
     float cover = saturate((i.At.y - p.Place.y) / Dip() + .5) * p.Shown;
-    float2 at = (i.At - float2(p.Place.x, p.Foot)) / Eye.xy + float2(.5, 0);
+    // The name stays below the instrument, which is not always in the middle.
+    float2 at = (i.At - float2(Cast[i.Which + (uint)Lens.w].Place.x, p.Foot)) / Eye.xy + float2(.5, 0);
     float name = all(at > 0) && all(at < 1) && p.Layer >= 0 ? Marks.SampleLevel(Smooth, float3(at, p.Layer), 0).a : 0;
     // An attack lightens the ink for the blink of an eye.
     float3 ink = lerp(p.Ink, Air[4].rgb, p.Seed * exp(-p.Age * 9) * Air[4].w);

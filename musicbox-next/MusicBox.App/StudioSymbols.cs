@@ -22,7 +22,9 @@ public enum Glyph
     // Views
     Arrange, Keys, Piano, Notes, Waveform, Fumo,
     // Instruments
-    Violin, Guitar, BassClef, Drum, Harp, Trumpet, Flute, Mallets, Layers, Block
+    Violin, Guitar, BassClef, Drum, Harp, Trumpet, Flute, Mallets, Layers, Block,
+    // Keys and mouse
+    ArrowLeft, ArrowRight, Return, MouseLeft, MouseWheel, Pointer
 }
 
 /// <summary>Draws <see cref="Glyph"/>s for both the WPF controls and the immediate-mode stage.</summary>
@@ -192,6 +194,8 @@ internal static class Symbols
         return path.Append("Z M15.1,12 A3.1,3.1 0 1 1 8.9,12 A3.1,3.1 0 1 1 15.1,12 Z").ToString();
     }
 
+    const string MouseBody = "s:M12,2.2 A6.6,6.6 0 0 1 18.6,8.8 V15.2 A6.6,6.6 0 0 1 5.4,15.2 V8.8 A6.6,6.6 0 0 1 12,2.2 Z";
+
     static string Data(Glyph glyph) => glyph switch
     {
         Glyph.Play => "f:M6,5.2 C6,3.3 8,2.2 9.6,3.1 L20.4,9.7 C22.2,10.8 22.2,13.2 20.4,14.3 L9.6,20.9 C8,21.8 6,20.7 6,18.8 Z",
@@ -217,6 +221,12 @@ internal static class Symbols
         Glyph.ChevronDown => "s:M4,8.4 L12,16.2 L20,8.4",
         Glyph.ArrowUp => "s:M12,20.5 V4 M5.4,10.3 L12,3.7 L18.6,10.3",
         Glyph.ArrowDown => "s:M12,3.5 V20 M5.4,13.7 L12,20.3 L18.6,13.7",
+        Glyph.ArrowLeft => "s:M20.5,12 H4 M10.3,5.4 L3.7,12 L10.3,18.6",
+        Glyph.ArrowRight => "s:M3.5,12 H20 M13.7,5.4 L20.3,12 L13.7,18.6",
+        Glyph.Return => "s:M20.4,4.6 V10.6 A3.2,3.2 0 0 1 17.2,13.8 H4.4 M9.8,8.2 L4.2,13.8 L9.8,19.4",
+        Glyph.MouseLeft => MouseBody + "|s.8:M12,2.6 V10.8 M5.6,10.8 H18.4|f:M11.6,2.4 V10.6 H5.4 V8.8 A6.6,6.6 0 0 1 11.6,2.4 Z",
+        Glyph.MouseWheel => MouseBody + "|f:M10.3,7.6 A1.7,1.7 0 0 1 13.7,7.6 V10.6 A1.7,1.7 0 0 1 10.3,10.6 Z",
+        Glyph.Pointer => "f:M5.6,2.6 V19 L9.9,15.1 L12.6,21.4 L15.6,20.1 L12.9,14 H18.6 Z",
         Glyph.Sidebar => "s:M6,4.4 H18 A3.5,3.5 0 0 1 21.5,7.9 V16.1 A3.5,3.5 0 0 1 18,19.6 H6 A3.5,3.5 0 0 1 2.5,16.1 V7.9 A3.5,3.5 0 0 1 6,4.4 Z M9.4,4.6 V19.4" +
             "|s.78:M5.3,8.4 H6.6 M5.3,11.3 H6.6 M5.3,14.2 H6.6",
         Glyph.Undo => "s:M8.4,3.8 L3.4,8.8 L8.4,13.8 M4,8.8 H14.7 A5.6,5.6 0 0 1 14.7,20 H11",

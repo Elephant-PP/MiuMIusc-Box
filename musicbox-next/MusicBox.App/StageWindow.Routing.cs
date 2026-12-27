@@ -10,10 +10,11 @@ public sealed partial class StageWindow
         // A format-0 track may play the same pitch on a melodic channel and
         // channel 10. Use both for seating, feedback and Shift+click.
         readonly record struct SeatPair(sbyte Block, sbyte Fumo);
-        sealed class TrackSeats(ProjectTrack track)
+        sealed class TrackSeats(ProjectTrack track, AudioEngine audio)
         {
             readonly bool defaultDrum = track.IsDrum || track.Channel == 9;
             readonly SeatPair[] seats = new SeatPair[256];
+            float[]? kit;
             public uint Blocks, Fumos;
 
             int Key(int pitch, int? channel) =>
@@ -24,6 +25,9 @@ public sealed partial class StageWindow
                 var pair = seats[Key(note.Pitch, note.Channel)];
                 return fumo ? pair.Fumo : pair.Block;
             }
+
+            /// <summary>Each piece of a drum kit has its own place beside the drummer.</summary>
+            public float KitSide(ProjectNote note) => kit?[Math.Clamp(note.Pitch, 0, 127)] is { } side && Key(note.Pitch, note.Channel) >= 128 ? side : 0;
 
             public void Register(int pitch, int? channel, Span<bool> seen)
             {
@@ -36,6 +40,7 @@ public sealed partial class StageWindow
                 int block = BlockIndexOf(blockId);
                 int fumo = FumoArt.IndexOf(FumoArt.FumoForVoice(voice, track.Program, drum, pitch));
                 seats[key] = new SeatPair((sbyte)block, (sbyte)fumo);
+                if (drum && audio.KitSide(track, channel, Math.Clamp(pitch, 0, 127)) is not 0 and var side) (kit ??= new float[128])[key & 127] = side;
                 if (block >= 0) Blocks |= 1u << block;
                 if (fumo >= 0) Fumos |= 1u << fumo;
             }
@@ -48,13 +53,14 @@ public sealed partial class StageWindow
             cachedSeats = null;
             printOf = [];
             bool empty = project.Tracks.All(t => t.Notes.Count == 0);
+            kitsKnown = audio.Ready.IsCompleted;
             route = new TrackSeats[project.Tracks.Count];
             Span<bool> seen = stackalloc bool[256];
             uint blocks = 0, fumos = 0;
             for (int t = 0; t < route.Length; t++)
             {
                 var track = project.Tracks[t];
-                var row = route[t] = new TrackSeats(track);
+                var row = route[t] = new TrackSeats(track, audio);
                 seen.Clear();
                 if (empty) row.Register(60, null, seen);
                 foreach (var note in track.Notes)
@@ -66,6 +72,7 @@ public sealed partial class StageWindow
                 Enumerable.Range(0, length).Where(i => (mask & (1u << i)) != 0).ToArray();
             usedMcBlocks = Indices(blocks, McBlocks.Length);
             usedFumos = Indices(fumos, FumoArt.Roster.Length);
+            FindHomes();
         }
 
         void ToggleSeatMute(int index)

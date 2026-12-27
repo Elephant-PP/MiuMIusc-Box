@@ -26,6 +26,7 @@ public partial class GroupVoiceWindow : Window
         InitializeComponent();
         Owner = owner;
         Icon = owner.Icon;
+        WindowChrome.ShowWhenDrawn(this);
         WindowChrome.Apply(this, MainWindow.IsLightTheme);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);

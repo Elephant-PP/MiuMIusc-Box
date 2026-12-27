@@ -214,7 +214,9 @@ public sealed partial class StageWindow
             string hint = (scrubbingProgress || hover == Part.Seek) && duration > 0
                 ? SeekHint((scrubbingProgress ? scrubFraction : previewFraction) * duration)
                 : PartHint(hover != Part.None ? hover : focused);
-            if (hint.Length == 0) hint = hoverHint;
+            // The names of tracks are not searched for keys.
+            bool named = hint.Length == 0 && hoverHint.Length > 0;
+            if (named) hint = hoverHint;
             if (hint.Length == 0)
             {
                 int bpm = (int)Math.Round(timing.BeatsPerMinuteAt(tick));
@@ -228,9 +230,7 @@ public sealed partial class StageWindow
                 }
                 hint = duration > 0 ? positionLabel : stageMode == 3 ? "点按琴键试奏" : "暂无乐谱   ·   Esc 返回编曲";
             }
-            var line = GetHudText(hint, 12.5, muted, dpi, maxWidth: available);
-            hintRight = titleX + line.Width;
-            PaintLabel(dc, line, new Point(titleX, 44));
+            hintRight = DrawHint(dc, hint, !named, titleX, available, muted, dpi);
 
             PaintClock(dc, seconds, dpi);
             DrawTimeline(dc, parts[(int)Part.Seek], Math.Clamp(seconds / Math.Max(.001, duration), 0, 1));
@@ -432,6 +432,47 @@ public sealed partial class StageWindow
                 marker = new Rect(px - 1.5, rect.Y + 13, 3, 18);
             }
             dc.DrawRoundedRectangle(palette.Playhead, null, marker, 2, 2);
+        }
+
+        // "播放   ·   空格": a part of the hint that starts with a key shows that key.
+        double DrawHint(DrawingContext dc, string hint, bool keyed, double left, double available, SolidColorBrush ink, double dpi)
+        {
+            const string dot = "   ·   ";
+            const double top = 44, size = 18;
+            double x = left, right = left + available;
+            string words = "";
+            void Say()
+            {
+                if (words.Length > 0 && right - x > 16)
+                {
+                    var line = GetHudText(words, 12.5, ink, dpi, maxWidth: right - x);
+                    PaintLabel(dc, line, new Point(x, top));
+                    x += line.Width;
+                }
+                words = "";
+            }
+            foreach (string part in hint.Split(dot))
+            {
+                var (keys, rest) = keyed ? KeyCaps.Lead(part) : ("", part);
+                if (keys.Length > 0)
+                {
+                    var (face, edge) = KeyCaps.Tones(palette.Light, palette.Contrast);
+                    var caps = KeyCaps.Draw(keys, size, palette.Text, face, edge, dpi);
+                    if (x > left || words.Length > 0) words += "   ·";
+                    Say();
+                    if (x > left) x += 9;
+                    if (x + caps.Width > right) return x;
+                    dc.PushTransform(new TranslateTransform(x, top + (GetHudText("空", 12.5, ink, dpi).Height - size) / 2));
+                    dc.DrawDrawing(caps.Drawing);
+                    dc.Pop();
+                    x += caps.Width;
+                    if (rest.Length > 0) x += 6;
+                    words = rest;
+                }
+                else words += x > left || words.Length > 0 ? dot + part : part;
+            }
+            Say();
+            return x;
         }
 
         string SeekHint(double seconds)

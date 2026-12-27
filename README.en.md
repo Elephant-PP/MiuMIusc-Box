@@ -18,6 +18,8 @@ The first time you run it, Windows may say "Windows protected your PC". That is 
 
 Press `F11` to enter the stage and `M` to switch between its four scenes. The graphics card draws everything in real time, and light comes only from the parts that are playing. The dark theme is night, the light theme is early morning.
 
+The note block, Fumo and orchestra stages place performers where you hear them in the stereo mix. In the live 3D view, a performer moves across the stage when its part pans from left to right. Muting or soloing a track keeps everyone in place. The piano follows pitch as before.
+
 | Note blocks | Fumo |
 | --- | --- |
 | ![Note block stage](docs/stage-blocks.jpg) | ![Fumo stage](docs/stage-fumo.jpg) |
@@ -41,6 +43,8 @@ The [downloadable app](https://github.com/Elephant-PP/MiuMIusc-Box/releases/late
 The built-in sounds contain no recordings. To hear real instruments, use a SoundFont (`.sf2`). [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS) is free and a good place to start: download it, then load it with **音源 → 选择 SoundFont…** (Sound source → Choose SoundFont). The program remembers your choice.
 
 ## Shortcuts
+
+Press `F1` to open the [shortcut guide](docs/shortcut-guide.png). It groups keys by task, including playback, project management and note editing. Menus and tooltips show the same key icons.
 
 | Key | Action |
 | --- | --- |

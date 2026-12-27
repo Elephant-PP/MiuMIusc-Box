@@ -133,7 +133,7 @@ internal sealed unsafe class Mixer
             if (!audible) continue;
             foreach (var control in track.Controls)
                 for (int channel = -1; channel < 16; channel++)
-                    if (partOf[channel + 1] >= 0 && (control.Channel < 0 || control.Channel == channel || channel < 0 && control.Channel == track.Channel))
+                    if (partOf[channel + 1] >= 0 && SoundField.Applies(control, track, channel))
                         allChanges.Add(new Change(timing.TickToSeconds(control.Tick), (short)partOf[channel + 1], (short)control.Type, (short)control.Value));
         }
         if (!double.IsFinite(end)) throw new ArgumentException("工程时长无效", nameof(project));
@@ -149,7 +149,7 @@ internal sealed unsafe class Mixer
         }
         changes = [.. allChanges.OrderBy(change => change.Time)];
         parts = [.. allParts];
-        Seat();
+        Seat(new SoundField(project));
         leveling = new Lazy<float>(EstimateLevel);
         Prepare(rate);
         ApplyChanges();
@@ -210,30 +210,20 @@ internal sealed unsafe class Mixer
         return (drum, voice);
     }
 
-    /// <summary>
-    /// 乐曲没有写声像时，把各声部安排在舞台上：低音、鼓和主奏居中，其余按乐器习惯的位置分开，同类乐器错开。
-    /// 没有写混响时按乐器给出合适的空间感。
-    /// </summary>
-    private void Seat()
+    /// <summary>乐曲没有写声像时，各声部坐在 <see cref="SoundField"/> 安排的位置。没有写混响时按乐器给出合适的空间感。</summary>
+    private void Seat(SoundField field)
     {
-        bool panned = changes.Any(change => change is { Type: TrackControl.Pan, Value: not 64 });
         bool roomed = changes.Any(change => change is { Type: TrackControl.Reverb, Value: not (0 or 40) });
-        var seats = Array.ConvertAll(parts, part => SeatFor(part.Voice, part.StartProgram, part.Drum));
-        for (int i = 0; i < parts.Length; i++)
+        foreach (var part in parts)
         {
-            int same = 0, before = 0;
-            for (int k = 0; k < parts.Length; k++)
-                if (parts[k].Track != parts[i].Track && !parts[k].Drum && seats[k] == seats[i]) { same++; if (k < i) before++; }
-            var part = parts[i];
             bool low = part.Drum || IsBass(part.Voice, part.StartProgram);
-            float apart = same == 0 || low || parts[i].Drum ? 0 : (before / (float)same - .5f) * .5f;
-            part.Seat = parts.Length == 1 ? 0 : Math.Clamp(seats[i] * .62f + apart, -.7f, .7f);
+            part.Seat = field.SeatOf(part.Track, part.Channel);
             part.Room = part.Drum ? .15f : low ? .06f : part.StartProgram is >= 24 and < 32 or >= 80 and < 88 ? .24f : .32f;
-            (part.Panned, part.Roomed) = (panned, roomed);
+            (part.Panned, part.Roomed) = (field.Written, roomed);
         }
     }
 
-    private static bool IsBass(string voice, int program) => voice == "fl:bass" || !voice.StartsWith("synth:", StringComparison.Ordinal) && program is >= 32 and < 40;
+    internal static bool IsBass(string voice, int program) => voice == "fl:bass" || !voice.StartsWith("synth:", StringComparison.Ordinal) && program is >= 32 and < 40;
 
     /// <summary>
     /// 估算整首曲子的响度，换算成一个固定增益，使不同乐曲、不同音源库听起来一样响。只取决于乐谱和音色，不随播放变化。
@@ -427,10 +417,13 @@ internal sealed unsafe class Mixer
     }
 
     /// <summary>实时试听单音（点击琴键、拖拽音符或切换音色时即时发声，同轨的上一个试听音平滑淡出）。</summary>
-    public void TriggerImmediate(int program, bool isDrum, int pitch, int velocity, string voiceId, double lengthSeconds, int trackIndex = 0)
+    public void TriggerImmediate(int program, bool isDrum, int pitch, int velocity, string voiceId, double lengthSeconds, int trackIndex = 0, float side = 0)
     {
         foreach (var voice in voices) if (voice.Audition && voice.Part.Track == trackIndex) voice.Fade(.04);
-        Start(AuditionPart(trackIndex, voiceId ?? "gm", program, isDrum), Math.Clamp(pitch, 0, 127), Math.Clamp(velocity, 1, 127), Math.Max(.05, lengthSeconds), 0, 0);
+        var part = AuditionPart(trackIndex, voiceId ?? "gm", program, isDrum);
+        // 上一个试听音还在淡出时，位置平滑移过去
+        part.Seat = side;
+        Start(part, Math.Clamp(pitch, 0, 127), Math.Clamp(velocity, 1, 127), Math.Max(.05, lengthSeconds), 0, 0);
         for (int i = voices.Count - 1; i >= 0 && voices[i].Serial == serial; i--) voices[i].Audition = true;
     }
 

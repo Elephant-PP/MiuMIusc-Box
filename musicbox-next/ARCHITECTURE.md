@@ -20,12 +20,19 @@ MusicBox.App    WPF 界面、音轨编曲、钢琴卷帘、全屏舞台
 - `PianoRollView.cs` 缓存网格和静态音符图形，发声音符、编辑反馈和播放头各占一个图层。播放时只更新这些图层，编辑、选择或滚动才重画整张谱面。总览、音轨和卷帘的播放头按半个设备像素移动，由 `ScoreOverview.CursorStep` 取整。速度与拍号分别由 `ProjectTimingMap` 和 `MidiMeterMap` 查询。
 - `App.xaml` 与 `WorkspaceStyles.xaml` 定义控件外观，`StudioType.cs` 定义全局字体：内嵌的 MusicBox Latin 排在首位并决定行高，中文由幼圆接手，后备为苹方和内嵌圆体。新建和导入时的轨色来自 `TrackPalette`，读取工程时保留已保存的配色。
 - `StudioSymbols.cs` 是唯一的图标来源。`Symbol` 用于 WPF 控件，`Symbols.Draw` 供舞台直接绘制，`Tile` 是连续圆角的彩色底块。新图标加在 `Glyph` 枚举里，不要在 XAML 中另写 Path。
+- `KeyCaps.cs` 把 `Ctrl+Z`、`↑ / ↓`、`Shift+滚轮` 这样的文字画成按键，菜单、悬停提示、`ShortcutGuide.cs`（F1）和舞台共用。菜单的快捷键写在 `AutomationProperties.AcceleratorKey`，悬停提示写成「撤销 (Ctrl+Z)」，会自动画成按键。新的键名要先加进 `KeyCaps.Read`，否则按普通文字显示。
+- 每个窗口在构造时调用 `WindowChrome.ShowWhenDrawn`。它让系统先藏起窗口，另一条线程逐帧检查，第一帧画好后立刻显示，最多等 1.5 秒。新增窗口时也要调用，否则打开时会闪白。
 - `Motion.cs` 是移动和淡入淡出的统一入口，弹簧以响应时间和阻尼描述，会接续当前速度，并遵循系统的减少动画设置。模板中的悬停高亮用 `Motion.Level`，弹出层用 `Motion.Popup`。
 - `MainWindow.Transitions.cs` 处理侧栏、音轨换位和主题切换。布局先一次到位，再让画面从旧位置移过去。
 - `LiquidGlass.cs` 为同一窗口的控件共享降采样背景。采样后叠加一层只有玻璃能看到的斜向反光，桌面背景本身保持素净。`GlassOptics.cs` 按圆角形状计算窄斜面的高光、厚度暗线和投影，每种尺寸只烘焙一次，播放栏展开时用 `GlassSurface.Inset` 只移动左端，不另外烘焙中间尺寸，主界面、开关、滑块和舞台控制栏共用这份贴图缓存。`FrostedPanel.cs` 在弹窗打开时采样一次乐谱，主体磨砂，边缘一圈折射下方的音符。`GlassMotion.cs` 处理按钮、拨杆和滑块反馈。高对比度或软件渲染时回退为实色。
 - 演出舞台有两条绘制路径，共用 `StageWindow` 的席位、点按、控制栏和 `StageWindow.Music.cs` 里的演奏数据：
-  - **实时舞台**（默认）：`StageWindow.Live.cs` 负责开关显卡、逐帧推进和叠加控制栏，`StageWindow.Scene.cs` 与 `StageWindow.Poster.cs` 把音乐变成场景数据，`StagePlaces.cs` 和 `StagePoster.cs` 只做排位计算。`Gpu.cs` 直接调用系统自带的 Direct3D 11，不引用第三方包。`StageScene.cs` 安排绘制顺序，`Stage.hlsl` 是全部着色器，`StageLive.cs` 把画好的帧经 `D3DImage` 交给 WPF。
+  - **实时舞台**（默认）：`StageWindow.Live.cs` 负责开关显卡、逐帧推进和叠加控制栏，`StageWindow.Scene.cs` 与 `StageWindow.Poster.cs` 把音乐变成场景数据，`StagePlaces.cs` 和 `StagePoster.cs` 只做排位计算，共用 `StageField.cs` 里的求解。`Gpu.cs` 直接调用系统自带的 Direct3D 11，不引用第三方包。`StageScene.cs` 安排绘制顺序，`Stage.hlsl` 是全部着色器，`StageLive.cs` 把画好的帧经 `D3DImage` 交给 WPF。
   - **手绘舞台**：原来的 WPF 绘制，用于高对比度、软件渲染、没有合适显卡，或同一个舞台窗口第三次丢失显卡时。`StageLive.Allowed = false` 可强制使用，View 测试就是这样做的。
+- 声音的左右位置只有一个来源：`MusicBox.Audio/SoundField.cs`。混音器用它发声，舞台用它排座，不要在别处另算。它不看静音和独奏，位置因此保持不变。
+  - `StageWindow.Field.cs` 听一遍整首乐曲，按音量和时值加权，得到每个表演者平时的位置（`Home`）。单个鼓件再加上音源里的左右位置（`AudioEngine.KitSide`），音源还没载入时先不算，载入后重排一次。
+  - `StageField.Spread` 让每个人尽量靠近自己的声音，又保持间距和次序。`StageField.Follow` 在演奏途中让声音移动的人走过去，同排其他人让位，没有人移动时不做计算。
+  - `VoiceCatalog` 和 `FumoArt` 里的 `Tier` 仍决定前后排，`SeatPan` 只在两个声音位置相同时决定谁站左边。
+  - 手绘舞台按同样的位置排座，但不跟随途中的移动。
 - 改动 `Stage.hlsl` 后要重新生成 `Stage.shaders`：运行 `MusicBox.App.Tests shaders`。程序只带编译好的着色器，测试会检查两者是否一致。
 - 管弦海报不经过泛光、胶片曲线和暗角，颜色原样输出，新增画面效果时要避开它（着色器里的 `poster`）。
 - `StageFrameTimer.cs` 让每帧占整数个屏幕刷新周期，并在刷新后立刻开始。同一时刻只有一帧在显卡上，下一拍才显示，界面线程不等待显卡。

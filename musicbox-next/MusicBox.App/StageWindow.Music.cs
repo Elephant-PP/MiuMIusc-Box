@@ -61,7 +61,16 @@ public sealed partial class StageWindow
         {
             public int Pitch, Velocity;
             public double Start, Energy;
+            /// <summary>Where it sounds, times how loud, and how loud altogether.</summary>
+            public double Sides, Weight;
             public bool Featured;
+
+            public void Hear(double side, int velocity)
+            {
+                double loudness = velocity * velocity;
+                Sides += side * loudness;
+                Weight += loudness;
+            }
 
             public void Add(ProjectNote note, bool featured)
             {
@@ -100,6 +109,7 @@ public sealed partial class StageWindow
             coming.Clear();
             Array.Clear(heard);
             audibleSeats = 0;
+            var homes = Homes;
             double tick = now.Tick;
             // Preserve a brief percussion attack, using played time, never future
             // notes already synthesized in the audio device's output queue.
@@ -121,6 +131,7 @@ public sealed partial class StageWindow
                     if (live && note.Tick <= tick && (note.Tick + note.Duration > tick || note.Tick >= from))
                     {
                         heard[index].Add(note, track.Action.Preset == "particles");
+                        if (homes[index].Roams) heard[index].Hear(SideOf(t, note, tick), Math.Clamp(note.Velocity, 1, 127));
                         found = true;
                     }
                     if (showWaterfall && note.Tick + note.Duration > tick)

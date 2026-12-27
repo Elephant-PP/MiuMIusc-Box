@@ -23,11 +23,12 @@ public sealed partial class StageWindow
         int losses;
 
         bool SceneMode => scene != SceneState.Off;
+        bool SceneFits => StageLive.Allowed && !palette.Contrast && !stageSettings.SoftwareRender;
 
         public void OpenScene(nint window)
         {
             owner = window;
-            if (window == 0 || scene != SceneState.Off || closed || !StageLive.Allowed || palette.Contrast || stageSettings.SoftwareRender) return;
+            if (window == 0 || scene != SceneState.Off || closed || !SceneFits) return;
             scene = SceneState.Opening;
             var keys = ListPrints();
             var task = opening = StageLive.Open(window, stageSettings.RenderQualityIndex, made => Engrave(made, keys));
@@ -235,7 +236,7 @@ public sealed partial class StageWindow
             if (still != null) dc.DrawImage(still, bounds);
             else if (live is { Shown: true, Picture: { } picture }) dc.DrawImage(picture, bounds);
             double curtain = Curtain, hud = ConsoleOpacity;
-            if (curtain is > 0 and < 1) dc.DrawRectangle(ColorAlpha(dusk.Color, curtain), null, bounds);
+            if (curtain > 0) dc.DrawRectangle(ColorAlpha(dusk.Color, curtain), null, bounds);
             if (curtain < 1 && stageMode == 3 && !showWaterfall) DrawSoundingKeys(dc, keyboard.Top - 9, w, dpi);
             if (hud > 0)
             {

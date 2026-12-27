@@ -162,7 +162,9 @@ public sealed partial class StageWindow
             // The next frame answers this as a new attack, at the exact place of the seat.
             (fumo ? fumoSpawnClock : mcBlockSpawnClock)[index] = 0;
             (fumo ? fumoLastNoteTick : mcLastNoteTick)[index] = -2;
-            audio.Audition(track, pitch, velocity, fumo ? .38 : .34, index);
+            // It sounds from where it stands.
+            double side = Homes[index].Side + (Homes[index].Roams && SceneMode ? walks[index].Aside : 0);
+            audio.Audition(track, pitch, velocity, fumo ? .38 : .34, index, side: (float)Math.Clamp(side, -1, 1));
             BumpSpectrum(pitch, gain);
         }
     }
