@@ -14,7 +14,7 @@ if not exist "%DOTNET%" set "DOTNET=dotnet"
   -p:PublishSingleFile=true ^
   -p:RuntimeFrameworkVersion=10.0.0 ^
   -p:RollForward=LatestMajor ^
-  -p:DebugType=embedded "-p:PathMap=%CD%\musicbox-next=." ^
+  -p:DebugType=embedded -p:EnableSourceLink=false "-p:PathMap=%CD%\musicbox-next=." ^
   --nologo -v q
 
 rem A missing SDK gives a negative code, which "if errorlevel 1" would not catch.
