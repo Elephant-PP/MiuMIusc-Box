@@ -289,6 +289,85 @@ static class StageSceneChecks
         }
     }
 
+    // WPF can draw once more between the change of page and the first frame of the new page. What was set out for the last
+    // page must be gone by then: its numbers stand for other performers now, and there are more dolls than blocks.
+    internal static async Task Turning(Action<bool, string> check)
+    {
+        var song = ProjectDocument.CreateEmpty();
+        song.Tracks.Clear();
+        foreach (var doll in FumoArt.Roster)
+        {
+            // Everyone walks from the left to the right halfway through.
+            var track = new ProjectTrack { Name = doll.Name, Voice = doll.AuditionVoice, Controls = [new(0, TrackControl.Pan, 20), new(480 * 16, TrackControl.Pan, 107)] };
+            for (int i = 0; i < 32; i++) track.Notes.Add(new ProjectNote { Tick = i * 480, Duration = 440, Pitch = doll.DefaultPitch, Velocity = 100 });
+            song.Tracks.Add(track);
+        }
+        using var audio = new AudioEngine { Volume = 0, Loop = true };
+        audio.SetProject(song);
+        var window = Open(song, audio, 1, 0);
+        object stage = Get(window, "stage")!;
+        await Until(() => Get(stage, "live") is StageLive { Shown: true });
+        Set(stage, "showWaterfall", false);
+        void Settle(int page)
+        {
+            Call(stage, "SelectMode", page);
+            Call(stage, "HoldStill");
+            window.UpdateLayout();
+        }
+        // Every text between the title and the play bar.
+        int Words()
+        {
+            double last = window.ContentActualHeight - 90;
+            int Count(Drawing drawing, Matrix place)
+            {
+                if (drawing is DrawingGroup group)
+                {
+                    var inner = group.Transform?.Value ?? Matrix.Identity;
+                    inner.Append(place);
+                    return group.Children.Sum(child => Count(child, inner));
+                }
+                return drawing is GlyphRunDrawing && Rect.Transform(drawing.Bounds, place).Top is var top && top > 90 && top < last ? 1 : 0;
+            }
+            return Count(VisualTreeHelper.GetDrawing((Visual)stage), Matrix.Identity);
+        }
+
+        string[] pages = ["音符盒", "Fumo", "管弦", "钢琴"];
+        string fault = "";
+        // Afterwards every page has something from the last time.
+        var named = new int[4];
+        for (int page = 0; page < 4; page++) { Settle(page); named[page] = Words(); }
+        for (int from = 0; from < 4; from++)
+            for (int to = 0; to < 4; to++)
+            {
+                if (from == to) continue;
+                Settle(from);
+                Call(stage, "SelectMode", to);
+                try
+                {
+                    window.UpdateLayout();
+                    if (Words() is > 0 and var left) fault += $"{pages[from]}→{pages[to]} 还留着 {left} 段旧文字；";
+                }
+                catch (Exception e) { fault += $"{pages[from]}→{pages[to]} {e.GetType().Name}；"; }
+            }
+        // A name can take several runs, one for each font.
+        bool all = named[0] >= ((int[])Get(stage, "usedMcBlocks")!).Length && ((int[])Get(stage, "usedFumos")!).Length == FumoArt.Roster.Length && named[1] >= FumoArt.Roster.Length && named[3] > 0;
+        check(all && fault == "", "换页后、新画面到达前重画，不会用上一页的编号去找这一页的演奏者" + (all ? "" : $"（平时的席位名就没有画全：{string.Join("、", named)}）") + (fault == "" ? "" : "：" + fault));
+
+        // On the poster all of them walk to the right. Whoever is silent on the next page has not gone anywhere.
+        Settle(2);
+        audio.Seek(9);
+        audio.Play();
+        await Until(() => audio.Position is > 9.1 and < 15, 5);
+        Call(stage, "HoldStill");
+        double walked = ((double[])Get(stage, "columnAside")!).Max();
+        audio.Pause();
+        await Task.Delay(60);
+        Settle(1);
+        double off = ((double[])Get(stage, "standAt")!).Zip((double[])Get(stage, "restAt")!, (at, rest) => Math.Abs(at - rest)).Max();
+        check(walked > 1 && off < 1e-6, $"换页后没有出声的演奏者站在自己的位置，不带着上一页的走位（上一页走了 {walked:0}，这一页偏 {off:0.000}）");
+        window.Close();
+    }
+
     static async Task Live(Action<bool, string> check)
     {
         var song = Song();
@@ -400,6 +479,7 @@ static class StageSceneChecks
         }
 
         await Moving(check);
+        await Turning(check);
 
         int ticks = 0;
         double last = (double)Get(stage, "lastFrameClock")!;

@@ -81,7 +81,12 @@ public partial class MainWindow : Window
         WireEvents();
         DiagnosticsMonitor.Shared.Updated += OnTelemetryUpdated;
         SyncDebugOverlayState();
-        audio.PlaybackError += error => Dispatcher.BeginInvoke(() => { if (!closeApproved) WindowChrome.ShowAlert(this, error.Message, "音频播放失败"); });
+        audio.PlaybackError += error =>
+        {
+            // 声卡不可用时提示里已经说明原因，其余都是程序自己的错误
+            if (error is not InvalidOperationException) CrashLog.Write(error, "音频引擎中断");
+            Dispatcher.BeginInvoke(() => { if (!closeApproved) WindowChrome.ShowAlert(this, error.Message, "音频播放失败"); });
+        };
         Adopt(project, false);
         Loaded += async (_, _) => { if (startupPath != null) await OpenFile(startupPath); else if (!testing) await RestoreRecovery(); };
         clock.Tick += (_, _) => PollTransport();
@@ -312,7 +317,7 @@ public partial class MainWindow : Window
         SetStatus(PianoRoll.ShowVelocityLane ? "已展开音符力度编辑栏（拖动底部柱条可绘制渐强/渐弱）" : "已收起音符力度编辑栏");
     }
 
-    void SetStatus(string text) { status = text; UpdateStatus(); }
+    void SetStatus(string text) { CrashLog.Step(text); status = text; UpdateStatus(); }
     internal static string GroupVoiceLabel(string id) => VoiceCatalog.GroupVoiceLabel(id);
 
     void ChooseGroupVoice()

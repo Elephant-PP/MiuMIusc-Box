@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
@@ -247,10 +248,32 @@ public sealed class DebugOverlayPanel : FrostedPanel
         Child = rootGrid;
     }
 
-    public static string[] FormatFormValues(TelemetrySnapshot snap, RuntimeContext ctx)
+    // 渲染方式属于界面线程，在这里读，不放进后台的读数
+    static bool SoftwareRender => RenderOptions.ProcessRenderMode == RenderMode.SoftwareOnly;
+
+    // 静止不算慢
+    static Brush StatusInk(TelemetrySnapshot? snap) =>
+        snap == null || snap.Fps is 0 or >= 45 && !SoftwareRender ? GreenMeter : AmberMeter;
+
+    // FPS / CPU / GPU / VRAM 的文字，和 0 到 1 的长度
+    static (string Text, double Ratio)[] Gauges(TelemetrySnapshot? snap)
     {
-        string fpsLine = $"{snap.Fps:0.0} FPS ({snap.FrameTimeMs:0.0} ms · 1%Low {snap.OnePercentLowFps:0})";
-        string pipeMode = snap.IsSoftwareRender ? "WPF 软件光栅化" : $"DirectX Tier {snap.RenderTier} (GPU)";
+        if (snap == null) return [("--", .05), ("--", .05), ("--", .05), ("--", .05)];
+        double vram = snap.AdapterVramTotalMb >= 128 ? snap.AdapterVramUsedMb / snap.AdapterVramTotalMb : snap.AppVramMb / 1024.0;
+        return
+        [
+            (snap.Fps > 0 ? $"{snap.Fps:0}" : "--", Math.Clamp(snap.Fps / 60.0, .05, 1)),
+            ($"{snap.SystemCpuPercent:0}%", Math.Clamp(snap.SystemCpuPercent / 100.0, .05, 1)),
+            ($"{snap.SystemGpuPercent:0}%", Math.Clamp(snap.SystemGpuPercent / 100.0, .05, 1)),
+            (snap.AdapterVramTotalMb >= 128 ? $"{vram * 100:0}%" : $"{snap.AppVramMb:0}M", Math.Clamp(vram, .05, 1))
+        ];
+    }
+
+    public static string[] FormatFormValues(TelemetrySnapshot? snap, RuntimeContext ctx)
+    {
+        if (snap == null) return [.. RowLabels.Select(_ => "—")];
+        string fpsLine = snap.Fps > 0 ? $"{snap.Fps:0.0} FPS ({snap.FrameTimeMs:0.0} ms · 1%Low {snap.OnePercentLowFps:0})" : "播放时显示";
+        string pipeMode = SoftwareRender ? "WPF 软件光栅化" : $"DirectX Tier {RenderCapability.Tier >> 16} (GPU)";
         string renderLine = $"{pipeMode} · {snap.LastRenderMs:0.00} ms";
         int physW = (int)Math.Round(ctx.ViewportWidth * ctx.DpiScale);
         int physH = (int)Math.Round(ctx.ViewportHeight * ctx.DpiScale);
@@ -288,23 +311,15 @@ public sealed class DebugOverlayPanel : FrostedPanel
     public void UpdateTelemetry(TelemetrySnapshot snap, RuntimeContext ctx)
     {
         var values = FormatFormValues(snap, ctx);
-        statusDot.Fill = snap.Fps >= 45 && !snap.IsSoftwareRender ? GreenMeter : AmberMeter;
+        statusDot.Fill = StatusInk(snap);
 
         const double maxBarW = 78.0;
-        meterTexts[0].Text = $"{snap.Fps:0}";
-        meterBars[0].Width = Math.Clamp(snap.Fps / 60.0, 0.06, 1.0) * maxBarW;
-
-        meterTexts[1].Text = $"{snap.SystemCpuPercent:0}%";
-        meterBars[1].Width = Math.Clamp(snap.SystemCpuPercent / 100.0, 0.05, 1.0) * maxBarW;
-
-        meterTexts[2].Text = $"{snap.SystemGpuPercent:0}%";
-        meterBars[2].Width = Math.Clamp(snap.SystemGpuPercent / 100.0, 0.05, 1.0) * maxBarW;
-
-        double vramRatio = snap.AdapterVramTotalMb >= 128
-            ? snap.AdapterVramUsedMb / snap.AdapterVramTotalMb
-            : Math.Min(1.0, snap.AppVramMb / 1024.0);
-        meterTexts[3].Text = snap.AdapterVramTotalMb >= 128 ? $"{vramRatio * 100:0}%" : $"{snap.AppVramMb:0}M";
-        meterBars[3].Width = Math.Clamp(vramRatio, 0.05, 1.0) * maxBarW;
+        var gauges = Gauges(snap);
+        for (int g = 0; g < gauges.Length; g++)
+        {
+            meterTexts[g].Text = gauges[g].Text;
+            meterBars[g].Width = gauges[g].Ratio * maxBarW;
+        }
 
         var sb = new StringBuilder();
         sb.AppendLine("=== MiuMiusc Box · 实时性能与硬件诊断表单 ===");
@@ -318,7 +333,7 @@ public sealed class DebugOverlayPanel : FrostedPanel
     }
 
     /// <summary>在全屏演出舞台的最高 HUD 层直接绘制零布局开销的 Apple Liquid Glass F3 调试表单列表。</summary>
-    public static Rect DrawStageOverlay(DrawingContext dc, double x, double y, TelemetrySnapshot snap, RuntimeContext ctx, double dpi)
+    public static Rect DrawStageOverlay(DrawingContext dc, double x, double y, TelemetrySnapshot? snap, RuntimeContext ctx, double dpi)
     {
         var values = FormatFormValues(snap, ctx);
         const double cardW = 386.0;
@@ -331,8 +346,7 @@ public sealed class DebugOverlayPanel : FrostedPanel
 
         // 标题行
         Point dotPt = new(x + 16, y + 17);
-        var dotBrush = snap.Fps >= 45 ? GreenMeter : AmberMeter;
-        dc.DrawEllipse(dotBrush, null, dotPt, 4.0, 4.0);
+        dc.DrawEllipse(StatusInk(snap), null, dotPt, 4.0, 4.0);
         var titleFt = new FormattedText("性能监视器", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, CjkTypeface, 12.2, Brushes.White, dpi);
         dc.DrawText(titleFt, new Point(x + 26, y + 9));
 
@@ -340,25 +354,17 @@ public sealed class DebugOverlayPanel : FrostedPanel
         dc.DrawText(hintFt, new Point(x + cardW - hintFt.Width - 14, y + 10.5));
 
         // 4 段实时负载光柱 (FPS / CPU / GPU / VRAM)
-        double vramRatio = snap.AdapterVramTotalMb >= 128
-            ? snap.AdapterVramUsedMb / snap.AdapterVramTotalMb
-            : Math.Min(1.0, snap.AppVramMb / 1024.0);
-        (string Tag, string Txt, double Ratio, Brush Color)[] gauges =
-        [
-            ("FPS", $"{snap.Fps:0}", Math.Clamp(snap.Fps / 60.0, 0.05, 1.0), GreenMeter),
-            ("CPU", $"{snap.SystemCpuPercent:0}%", Math.Clamp(snap.SystemCpuPercent / 100.0, 0.05, 1.0), BlueMeter),
-            ("GPU", $"{snap.SystemGpuPercent:0}%", Math.Clamp(snap.SystemGpuPercent / 100.0, 0.05, 1.0), VioletMeter),
-            ("VRAM", snap.AdapterVramTotalMb >= 128 ? $"{vramRatio * 100:0}%" : $"{snap.AppVramMb:0}M", Math.Clamp(vramRatio, 0.05, 1.0), AmberMeter)
-        ];
+        var gauges = Gauges(snap);
+        (string Tag, Brush Color)[] kinds = [("FPS", GreenMeter), ("CPU", BlueMeter), ("GPU", VioletMeter), ("VRAM", AmberMeter)];
         double gw = (cardW - 28 - 18) / 4.0;
         double gy = y + 31;
         for (int g = 0; g < 4; g++)
         {
             double gx = x + 14 + g * (gw + 6);
-            var gFt = new FormattedText($"{gauges[g].Tag} {gauges[g].Txt}", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoTypeface, 9.8, Brushes.White, dpi);
+            var gFt = new FormattedText($"{kinds[g].Tag} {gauges[g].Text}", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoTypeface, 9.8, Brushes.White, dpi);
             dc.DrawText(gFt, new Point(gx, gy));
             dc.DrawRoundedRectangle(BarBgBrush, null, new Rect(gx, gy + 13.5, gw, 3.2), 1.6, 1.6);
-            dc.DrawRoundedRectangle(gauges[g].Color, null, new Rect(gx, gy + 13.5, gw * gauges[g].Ratio, 3.2), 1.6, 1.6);
+            dc.DrawRoundedRectangle(kinds[g].Color, null, new Rect(gx, gy + 13.5, gw * gauges[g].Ratio, 3.2), 1.6, 1.6);
         }
 
         // 10 行结构化表单列表

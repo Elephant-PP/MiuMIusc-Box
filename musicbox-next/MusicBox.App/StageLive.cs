@@ -35,6 +35,8 @@ internal sealed class StageLive : IDisposable
     public D3DImage? Picture { get; private set; }
     /// <summary>True once a frame has arrived.</summary>
     public bool Shown { get; private set; }
+    /// <summary>Name of the graphics card.</summary>
+    public string Card => gpu.Name;
     /// <summary>Size and samples, for the debug panel.</summary>
     public string Quality => frame == null ? "—"
         : $"{frame.Width * Levels[level].Scale:0}×{frame.Height * Levels[level].Scale:0} · {Levels[level].Samples}×";

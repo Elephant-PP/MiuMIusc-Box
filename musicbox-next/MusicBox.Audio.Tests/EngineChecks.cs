@@ -66,6 +66,7 @@ internal static unsafe class EngineChecks
         Places(directory);
         Levels(directory);
         Quality();
+        Bending();
         Percussion();
         Continuity();
     }
@@ -315,6 +316,29 @@ internal static unsafe class EngineChecks
         }
         Assert(worst < -80, $"Transposition adds distortion at {worst:F1} dB");
         Console.WriteLine($"PASS transposed recordings stay clean (distortion below {worst:F0} dB)");
+    }
+
+    private static void Bending()
+    {
+        // 音高一变，插值可能要往回多读一段。在一块的末尾才响起的音符历史最短，所以让起点落在一块里的每个位置
+        var bank = SampleBank.Load(null);
+        float[] Play(int late)
+        {
+            var project = Song("synth:violin", 40, (late / (double)Rate, .4, 69, 100));
+            project.Tracks[0].Controls = [new(0, TrackControl.Modulation, 127)];
+            return Render(new Mixer(project, bank), .4);
+        }
+        var prompt = Play(0);
+        double worst = -200;
+        for (int late = 1; late < Voice.Block; late++)
+        {
+            var other = Play(late);
+            double difference = 0;
+            for (int i = 0; i < prompt.Length / 2; i++) difference += Math.Pow(other[i + late * 2] - prompt[i], 2);
+            worst = Math.Max(worst, Db(Math.Sqrt(difference / (prompt.Length / 2)) / Rms(prompt, 0, .2)));
+        }
+        Assert(worst < -20, $"A modelled note changes by {worst:F1} dB with the moment it starts");
+        Console.WriteLine($"PASS modelled instruments bend cleanly wherever a note starts ({worst:F0} dB)");
     }
 
     private static void Percussion()

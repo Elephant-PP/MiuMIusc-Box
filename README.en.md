@@ -55,8 +55,15 @@ Press `F1` to open the [shortcut guide](docs/shortcut-guide.png). It groups keys
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Q` | Quantize to the grid |
 | `↑` `↓` / `←` `→` | Transpose / move the selected notes |
+| `F3` | Show or hide the performance monitor |
 | `F1` | List all shortcuts |
 | On the stage: `M` / `V` / `F` / `Esc` | Change scene / change instruments / show or hide falling notes / leave |
+
+## Performance monitor and crash logs
+
+Press `F3` in the main window or on stage to open the performance monitor. Hardware readings appear as they become available. The frame rate appears during playback.
+
+If the app closes unexpectedly, look in `%LOCALAPPDATA%\MusicBoxNext\crashes`. The app keeps the latest 20 logs on your computer and never uploads them automatically. Logs may include file names, paths and up to 40 recent actions. Review them for personal information before sharing.
 
 ## Build from source
 

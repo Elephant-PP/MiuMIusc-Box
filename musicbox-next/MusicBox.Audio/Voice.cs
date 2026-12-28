@@ -248,7 +248,7 @@ internal sealed unsafe class Voice
         long whole = (long)position;
         int need = (int)(position - whole + step * (frames - 1)) + taps;
         bool finished = false;
-        if (synth != null) finished = !Generate(whole - before, need, scratch);
+        if (synth != null) finished = !Generate(whole, before, need, scratch);
         else
         {
             Fetch(whole - before, need, scratch);
@@ -332,10 +332,11 @@ internal sealed unsafe class Voice
         }
     }
 
-    private bool Generate(long at, int count, float* target)
+    private bool Generate(long whole, int before, int count, float* target)
     {
         var data = stream!;
-        int drop = (int)Math.Min(at - streamStart, streamCount);
+        // 弯音和颤音随时可能换用更长的插值，所以总是留下最长一档要往回读的那一段
+        int drop = (int)Math.Min(whole - (Resampler.MaxTaps / 2 - 1) - streamStart, streamCount);
         if (drop > 0)
         {
             streamCount -= drop;
@@ -343,8 +344,9 @@ internal sealed unsafe class Voice
             streamStart += drop;
         }
         var source = synth!;
-        for (int end = (int)(at - streamStart) + count; streamCount < end; streamCount++) data[streamCount] = source.Done ? 0 : source.NextSample();
-        data.AsSpan((int)(at - streamStart), count).CopyTo(new Span<float>(target, count));
+        int from = (int)(whole - before - streamStart);
+        for (int end = from + count; streamCount < end; streamCount++) data[streamCount] = source.Done ? 0 : source.NextSample();
+        data.AsSpan(from, count).CopyTo(new Span<float>(target, count));
         return !source.Done;
     }
 

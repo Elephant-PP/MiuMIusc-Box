@@ -486,7 +486,7 @@ public sealed class PreferencesWindow : Window
         string[] hwLines =
         [
             $"显卡适配器：{hwSnap.GpuName}  ({vramSummary})",
-            $"桌面工作区：{(int)wa.Width} × {(int)wa.Height}  (DPI 缩放 {dpiScale * 100:0}% · DirectX Tier {hwSnap.RenderTier})",
+            $"桌面工作区：{(int)wa.Width} × {(int)wa.Height}  (DPI 缩放 {dpiScale * 100:0}% · DirectX Tier {RenderCapability.Tier >> 16})",
             $"处理器内存：{Environment.ProcessorCount} 逻辑核心  ·  {ramSummary}  ·  当前进程 {hwSnap.AppWorkingSetMb:0} MB"
         ];
         foreach (string line in hwLines)

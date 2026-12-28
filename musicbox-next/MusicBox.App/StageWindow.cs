@@ -574,10 +574,13 @@ public sealed partial class StageWindow : Window
             Array.Clear(mcBlockSpawnClock);
             Array.Clear(fumoSpawnClock);
             Array.Clear(held);
+            // The next page has other performers under these numbers. They have not walked anywhere yet.
+            Array.Clear(walks);
             hoverHint = "";
             LeaveWorld();
             BeginModeTransition();
             stageMode = index;
+            CrashLog.Step($"舞台换到「{ModeNames[index]}」页");
             if (MotionEnabled && IsLoaded && !freeMode) BeginArrival(audio.Clock);
             Stir();
             InvalidateVisual();
@@ -611,7 +614,6 @@ public sealed partial class StageWindow : Window
             {
                 debugMonitorAcquired = true;
                 DiagnosticsMonitor.Shared.Acquire();
-                DiagnosticsMonitor.Shared.SampleNow();
             }
             else if (!visible && debugMonitorAcquired)
             {
@@ -690,6 +692,7 @@ public sealed partial class StageWindow : Window
             TrackChanging?.Invoke();
             MainWindow.ApplyGroupVoice(project, next.Id);
             groupVoice = next;
+            CrashLog.Step($"舞台音色换成 {next.Label}");
             ClearStagePointer();
             RebuildStageRosters();
             TrackChanged?.Invoke();
@@ -739,7 +742,11 @@ public sealed partial class StageWindow : Window
                 spectrumPeaks[b] = Math.Max(spectrumLevels[b], spectrumPeaks[b] - dt * 0.95);
             }
             if (SceneMode) TickScene(dt);
-            else InvalidateVisual();
+            else
+            {
+                DiagnosticsMonitor.Shared.CountFrame();
+                InvalidateVisual();
+            }
         }
 
         // New attacks get priority over the occasional glint on a sustained note.

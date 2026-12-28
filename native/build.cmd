@@ -2,6 +2,7 @@
 rem Builds the single-file program native\MusicBox.exe (C# 14, .NET 10, WPF).
 rem Needs the .NET 10 SDK, from .tools\dotnet or from the PATH.
 rem Optional extras are embedded when present: MusicBox.Audio\sounds.pack and native\fumo\*.png.
+rem Line numbers are embedded (+0.2 MB) so that crash logs name the exact line, with paths relative to musicbox-next.
 setlocal
 cd /d "%~dp0.."
 
@@ -13,7 +14,7 @@ if not exist "%DOTNET%" set "DOTNET=dotnet"
   -p:PublishSingleFile=true ^
   -p:RuntimeFrameworkVersion=10.0.0 ^
   -p:RollForward=LatestMajor ^
-  -p:DebugType=none -p:DebugSymbols=false ^
+  -p:DebugType=embedded "-p:PathMap=%CD%\musicbox-next=." ^
   --nologo -v q
 
 rem A missing SDK gives a negative code, which "if errorlevel 1" would not catch.

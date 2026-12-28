@@ -803,7 +803,7 @@ public partial class MainWindow
         {
             playbackFrames?.Dispose();
             playbackFrames = new StageFrameTimer(Dispatcher, rate);
-            playbackFrames.Frame += PollTransport;
+            playbackFrames.Frame += () => { DiagnosticsMonitor.Shared.CountFrame(); PollTransport(); };
             frameRate = rate;
         }
         playbackFrames.Start();
@@ -872,7 +872,8 @@ public partial class MainWindow
                 debugMonitoringAcquired = true;
                 DiagnosticsMonitor.Shared.Acquire();
             }
-            OnTelemetryUpdated(DiagnosticsMonitor.Shared.SampleNow());
+            // 面板先出现，读数在后台完成后再填
+            if (DiagnosticsMonitor.Shared.Latest is { } last) OnTelemetryUpdated(last);
         }
         else
         {
@@ -1036,6 +1037,7 @@ public partial class MainWindow
         var stage = new StageWindow(project, audio, false, settings) { Owner = this };
         stage.TrackChanging += Remember;
         stage.TrackChanged += Changed;
+        CrashLog.Step($"打开舞台，{project.Tracks.Count} 条音轨，{project.Tracks.Sum(track => track.Notes.Count)} 个音符");
         showingStage = true;
         SuspendClock();
         try { stage.ShowDialog(); }
@@ -1044,6 +1046,7 @@ public partial class MainWindow
             showingStage = false;
             SynchronizeClock();
         }
+        CrashLog.Step("关闭舞台");
         // 舞台内可切换倍速/循环/F3调试面板，关闭后同步回主界面控件
         SpeedSlider.Value = Math.Clamp(audio.Speed, SpeedSlider.Minimum, SpeedSlider.Maximum);
         LoopCheck.IsChecked = audio.Loop;

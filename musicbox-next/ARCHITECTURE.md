@@ -36,6 +36,7 @@ MusicBox.App    WPF 界面、音轨编曲、钢琴卷帘、全屏舞台
 - 改动 `Stage.hlsl` 后要重新生成 `Stage.shaders`：运行 `MusicBox.App.Tests shaders`。程序只带编译好的着色器，测试会检查两者是否一致。
 - 管弦海报不经过泛光、胶片曲线和暗角，颜色原样输出，新增画面效果时要避开它（着色器里的 `poster`）。
 - `StageFrameTimer.cs` 让每帧占整数个屏幕刷新周期，并在刷新后立刻开始。同一时刻只有一帧在显卡上，下一拍才显示，界面线程不等待显卡。
+- 换页后，WPF 可能在新画面合成之前先重画一次，这时名字牌等数据还属于上一页。`RenderScene` 里按编号查找演奏者的代码，都要先确认 `view.Look.X == stageMode`。
 - `StageWindow.cs` 和相关分部类负责演出舞台，可从右上角图标或 `F11` 进入。`StageWindow.Instruments.cs` 把管弦乐器画成双色遮罩（红为主色、绿为发声部位、黑为镂空），两色直接相接，按外观上色后各烘焙一次。Fumo 使用图片素材，不经过这条路径。
 - `StageWindow.Light.cs` 负责表演者的颜色与手绘舞台的灯光。颜色只来自表演者（`PerformerInk`），`Luminous` 保留色相并按深浅背景调整亮度。`Settle` 让灯光和姿态在音符结束后渐隐，`Arrival` 控制入场，`Grain` 用细微噪点消除暗部色阶。方块和 Fumo 有倒影与地面光，管弦舞台保持纯色平涂，不加光晕。
 - `McTextures.cs` 从本机 Minecraft 的客户端 jar 读取 20 种音符盒方块的材质，只放在内存里。材质版权归 Mojang，不要打包进程序，也不要缓存到磁盘。读取在后台进行，打开舞台或第一次显示方块图标时才开始。`McBlockArt.Faces` 返回一个方块的三个面，缺少材质时用自绘的面代替。`BlockFaces.Cube` 负责投影，舞台和菜单图标共用。
@@ -47,6 +48,21 @@ MusicBox.App    WPF 界面、音轨编曲、钢琴卷帘、全屏舞台
 - 采样存放在 `sounds.pack`（线性预测加 Rice 编码，无损），由 `SoundPack.cs` 按需解码。exe 旁边的 `sounds/` 仍可覆盖同名采样。
 - `sounds.pack` 和 `native/fumo/*.png` 都是可选的。缺少录音时由音源库或物理建模演奏（`AudioEngine.HasRecordings` 决定界面上的名称），缺少角色图片时由 `FumoDoll.cs` 画出小人偶。
 - `Mixer.Render` 和 `SynthVoice` 的逐采样方法标了 `AggressiveOptimization`，新增逐采样方法时也要标。
+
+## 崩溃日志
+
+- `CrashLog.cs` 在 `App` 的静态构造里挂上 `AppDomain.UnhandledException`，界面线程、后台线程和 `async void` 里没有处理的错误都会到这里。日志写进 `%LOCALAPPDATA%\MusicBoxNext\crashes`，再由另一个进程（隐藏参数 `--crash-notice`）提示。测试程序不写这个文件夹。
+- `CrashLog.Step` 记一步操作，只放在内存里。状态栏文字和对话框已经自动记录，新功能不经过这两处时再补一行。
+- 已经处理掉、但属于程序自身错误的异常，可以用 `CrashLog.Write` 单独留一份，音频引擎中断就是这样记的。
+- 发布时用 `DebugType=embedded` 带上行号（约 0.2 MB），`PathMap` 把源码路径换成相对路径。
+
+## 播放节拍与性能监视器
+
+- 播放节拍由 `StageFrameTimer` 从线程池以 `Background` 优先级送到界面线程，按键和鼠标也在同一条队伍里。下面两种写法会让它们一直迟到：
+  - 长期订阅 `CompositionTarget.Rendering`。只要有人订阅，WPF 就不停重绘，节拍和按键排不上队。
+  - 在线程池里读 WPF 的属性（例如 `RenderCapability.Tier`）。那条线程会多出一个没人处理的消息队列，之后从它送出的节拍每次晚 10–30 毫秒，直到程序退出。这类值要在界面线程上读。
+- 性能监视器（`F3`）的硬件数据由 `DiagnosticsMonitor` 在后台读取，帧数由画面每推进一帧时调用 `CountFrame` 报告。第一次读数要将近半秒，这段时间面板显示「—」，不要在界面线程上等 `SampleNow`。
+- 舞台上的面板只在有新读数时重画，不跟着每一帧重画。
 
 ## 音频引擎
 
@@ -103,7 +119,7 @@ MusicBox.Audio.Tests           内嵌采样与源 WAV 逐位一致、SoundFont�
                                参数 --device 在真实声卡上运行（音量极低）
 MusicBox.DocumentSession.Tests 崩溃恢复与会话快照脏状态判断
 MusicBox.App.Document.Tests    工程切换、未保存保护、恢复流程
-MusicBox.App.Tests             窗口集成、走带与预览刷新、三连音、SMPTE 归一、尾部时长保护、实时舞台
+MusicBox.App.Tests             窗口集成、走带与预览刷新、三连音、SMPTE 归一、尾部时长保护、实时舞台、崩溃日志、性能监视器
                                参数 stage 只测实时舞台，studio 测其余部分，shaders 重新生成着色器
 MusicBox.View.Tests            卷帘交互（确定性：直接调 PointerDown/Move/Up）与手绘舞台离屏渲染
 MusicBox.Performance.Tests     1 万 / 10 万音符渲染与编辑耗时

@@ -275,6 +275,7 @@ static class Program
     static int Main(string[] args)
     {
         if (args is ["shaders"]) { ShaderBuild.Run(); return 0; }
+        if (args is ["crash", var folder, var where]) { CrashLogChecks.Crash(folder, where); return 0; }
         // Both parts run by default. Alone, each can run at the same time as the other.
         bool stageOnly = args is ["stage"], withoutStage = args is ["studio"];
         var app = new MusicBox.App.App();
@@ -328,6 +329,7 @@ static class Program
                       "时间读数的十个数字等宽");
                 CheckProgramSize();
                 CheckFastStart();
+                await CrashLogChecks.Run(Check);
                 CheckDenseLane();
                 CheckInstrumentIcons();
                 WindowChecks.Keys(window, Check);
@@ -842,6 +844,7 @@ static class Program
                 dbgStageBmp.Render(debugStage);
                 Check(debugStage.IsDebugOverlayVisible && dbgStageBmp.PixelWidth > 0, "演出舞台按下 F3 可实时渲染调试表单列表");
                 debugStage.Close();
+                await DebugOverlayChecks.Run(window, Check);
 
                 // 验证首选项窗口（分辨率预设、画面调试参数）可正常实例化布局并完成应用
                 var testSettings = new AppSettings { WindowWidth = 1440, WindowHeight = 900, StageFpsIndex = 3, RenderQualityIndex = 1, GlassGlowIndex = 2 };

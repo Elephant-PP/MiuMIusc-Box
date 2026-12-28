@@ -75,6 +75,7 @@ internal sealed unsafe class Gpu : IDisposable
 
     void* device, context, direct9, device9;
     long card;
+    public string Name { get; private set; } = "";
     readonly void*[] mixes = new void*[3], depths = new void*[3], samplers = new void*[3];
     void* raster;
 
@@ -133,7 +134,12 @@ internal sealed unsafe class Gpu : IDisposable
                 if (((delegate* unmanaged<void*, uint, void**, int>)Table(factory)[12])(factory, i, &candidate) < 0)
                     throw new NotSupportedException();
                 Check(((delegate* unmanaged<void*, byte*, int>)Table(candidate)[10])(candidate, description));
-                if (*(long*)(description + 296) == card) { adapter = candidate; break; }
+                if (*(long*)(description + 296) == card)
+                {
+                    adapter = candidate;
+                    Name = new string((char*)description);
+                    break;
+                }
                 Release(ref candidate);
             }
             int wanted = 0xB000, level;

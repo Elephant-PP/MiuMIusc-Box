@@ -1,10 +1,9 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Windows.Interop;
-using System.Windows.Media;
 
 namespace MusicBox.App;
 
+/// <param name="Fps">最近画面推进的速度。没有播放时为 0。</param>
 public sealed record TelemetrySnapshot(
     double Fps,
     double FrameTimeMs,
@@ -26,27 +25,29 @@ public sealed record TelemetrySnapshot(
     double SharedVramUsedMb,
     int GcGen0,
     int GcGen1,
-    int GcGen2,
-    int RenderTier,
-    bool IsSoftwareRender);
+    int GcGen2);
 
 /// <summary>
-/// 低开销实时帧率与硬件资源遥测采集器（仅在 F3 调试表单开启时激活，后台线程异步轮询 Win32 / DXGI 1.4 / PDH，零阻塞 UI 线程）。
+/// 帧率与硬件资源采集器，只在 F3 面板打开时工作。硬件数据由后台线程读取，帧数由画面自己报告。
+/// 有两件事会让整个程序卡顿，不要加回来：
+/// 订阅 CompositionTarget.Rendering 会让 WPF 不停重绘，播放节拍和按键都排不上队；
+/// 在线程池里读 RenderCapability 这类 WPF 属性，会给那条线程留下一则没人收的消息，之后从它发出的播放节拍每次都晚 10 到 30 毫秒，关掉面板也不会恢复。
 /// </summary>
 public sealed class DiagnosticsMonitor : IDisposable
 {
     public static DiagnosticsMonitor Shared { get; } = new();
 
+    // 隔这么久没有新画面就算静止，不当成一帧
+    const double RestMs = 500;
     readonly double[] frameIntervalsMs = new double[90];
     int frameRingIndex, frameRingCount;
-    TimeSpan lastRenderingTime;
+    long lastFrame;
     double smoothedFps = 60.0, smoothedFrameMs = 16.67, onePercentLow = 60.0;
     long lastRenderTicks;
     double smoothedDrawMs = 0.15;
 
     readonly object sync = new();
     CancellationTokenSource? pollCts;
-    bool renderingHooked;
     int activeConsumers;
     int refreshIntervalMs = 500;
 
@@ -69,14 +70,10 @@ public sealed class DiagnosticsMonitor : IDisposable
     IntPtr pdhProcLocalCounter;
     bool pdhInitialized, pdhFailed;
 
-    volatile TelemetrySnapshot latest = new(
-        60.0, 16.67, 60.0, 0.18,
-        0.5, 4.0, 0.0, 0.0, "正在检测 GPU…",
-        80, 72, 24, 8.0, 16.0,
-        0, 0, 0, 0,
-        0, 0, 0, 2, false);
+    volatile TelemetrySnapshot? latest;
 
-    public TelemetrySnapshot Latest => latest;
+    /// <summary>最近一次读数，还没读到时为 null。</summary>
+    public TelemetrySnapshot? Latest => latest;
 
     public event Action<TelemetrySnapshot>? Updated;
 
@@ -111,60 +108,28 @@ public sealed class DiagnosticsMonitor : IDisposable
 
     public void Acquire()
     {
-        bool shouldStart = false;
         lock (sync)
         {
-            activeConsumers++;
-            if (activeConsumers == 1)
-            {
-                shouldStart = true;
-                pollCts = new CancellationTokenSource();
-                var token = pollCts.Token;
-                _ = Task.Run(() => PollLoopAsync(token), token);
-            }
-        }
-        if (shouldStart)
-        {
-            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-            {
-                if (!renderingHooked && activeConsumers > 0)
-                {
-                    lastRenderingTime = TimeSpan.Zero;
-                    CompositionTarget.Rendering += OnCompositionRendering;
-                    renderingHooked = true;
-                }
-            });
+            if (++activeConsumers > 1) return;
+            pollCts = new CancellationTokenSource();
+            var token = pollCts.Token;
+            _ = Task.Run(() => PollLoopAsync(token), token);
         }
     }
 
     public void Release()
     {
-        bool shouldStop = false;
         lock (sync)
         {
             if (activeConsumers > 0) activeConsumers--;
-            if (activeConsumers == 0)
-            {
-                shouldStop = true;
-                pollCts?.Cancel();
-                pollCts?.Dispose();
-                pollCts = null;
-            }
-        }
-        if (shouldStop)
-        {
-            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-            {
-                if (renderingHooked && activeConsumers == 0)
-                {
-                    CompositionTarget.Rendering -= OnCompositionRendering;
-                    renderingHooked = false;
-                }
-            });
+            if (activeConsumers > 0) return;
+            pollCts?.Cancel();
+            pollCts?.Dispose();
+            pollCts = null;
         }
     }
 
-    /// <summary>执行一次即时同步采样（供自动化测试或面板首帧立即填充真实数据）。</summary>
+    /// <summary>立即读一次并等到结果。第一次要将近半秒，不要在界面线程上调用（截图和测试除外）。</summary>
     public TelemetrySnapshot SampleNow()
     {
         var snap = CollectSample();
@@ -172,27 +137,24 @@ public sealed class DiagnosticsMonitor : IDisposable
         return snap;
     }
 
-    void OnCompositionRendering(object? sender, EventArgs e)
+    /// <summary>播放或演出每推进一帧画面时调用，限界面线程。</summary>
+    public void CountFrame()
     {
-        if (e is not RenderingEventArgs re) return;
-        if (lastRenderingTime != TimeSpan.Zero)
-        {
-            double dtMs = (re.RenderingTime - lastRenderingTime).TotalMilliseconds;
-            if (dtMs > 0.4 && dtMs < 500.0)
-            {
-                smoothedFrameMs = smoothedFrameMs * 0.86 + dtMs * 0.14;
-                smoothedFps = 1000.0 / Math.Max(0.5, smoothedFrameMs);
-                frameIntervalsMs[frameRingIndex] = dtMs;
-                frameRingIndex = (frameRingIndex + 1) % frameIntervalsMs.Length;
-                if (frameRingCount < frameIntervalsMs.Length) frameRingCount++;
+        if (activeConsumers == 0) return;
+        long now = Stopwatch.GetTimestamp();
+        double dtMs = Stopwatch.GetElapsedTime(lastFrame, now).TotalMilliseconds;
+        Volatile.Write(ref lastFrame, now);
+        if (dtMs >= RestMs) return;
+        smoothedFrameMs = smoothedFrameMs * 0.86 + dtMs * 0.14;
+        smoothedFps = 1000.0 / Math.Max(0.5, smoothedFrameMs);
+        frameIntervalsMs[frameRingIndex] = dtMs;
+        frameRingIndex = (frameRingIndex + 1) % frameIntervalsMs.Length;
+        if (frameRingCount < frameIntervalsMs.Length) frameRingCount++;
 
-                double worstMs = dtMs;
-                for (int i = 0; i < frameRingCount; i++)
-                    if (frameIntervalsMs[i] > worstMs) worstMs = frameIntervalsMs[i];
-                onePercentLow = 1000.0 / Math.Max(1.0, worstMs);
-            }
-        }
-        lastRenderingTime = re.RenderingTime;
+        double worstMs = dtMs;
+        for (int i = 0; i < frameRingCount; i++)
+            if (frameIntervalsMs[i] > worstMs) worstMs = frameIntervalsMs[i];
+        onePercentLow = 1000.0 / Math.Max(1.0, worstMs);
     }
 
     async Task PollLoopAsync(CancellationToken token)
@@ -223,10 +185,10 @@ public sealed class DiagnosticsMonitor : IDisposable
 
     TelemetrySnapshot ReadCounters()
     {
-        double appCpu = latest.AppCpuPercent;
-        double sysCpu = latest.SystemCpuPercent;
-        double wsMb = latest.AppWorkingSetMb;
-        double privMb = latest.AppPrivateMb;
+        double appCpu = latest?.AppCpuPercent ?? 0;
+        double sysCpu = latest?.SystemCpuPercent ?? 0;
+        double wsMb = latest?.AppWorkingSetMb ?? 0;
+        double privMb = latest?.AppPrivateMb ?? 0;
         double heapMb = GC.GetTotalMemory(false) / (1024.0 * 1024.0);
         int pid = Environment.ProcessId;
 
@@ -295,17 +257,9 @@ public sealed class DiagnosticsMonitor : IDisposable
         double drawMs = BitConverter.Int64BitsToDouble(Interlocked.Read(ref lastRenderTicks));
         if (drawMs <= 0 || !double.IsFinite(drawMs)) drawMs = 0.18;
 
-        int tier = 2;
-        bool swRender = false;
-        try
-        {
-            tier = RenderCapability.Tier >> 16;
-            swRender = RenderOptions.ProcessRenderMode == RenderMode.SoftwareOnly;
-        }
-        catch { }
-
+        bool moving = Stopwatch.GetElapsedTime(Volatile.Read(ref lastFrame)).TotalMilliseconds < RestMs;
         return new TelemetrySnapshot(
-            Fps: Math.Clamp(smoothedFps, 0, 999),
+            Fps: moving ? Math.Clamp(smoothedFps, 0, 999) : 0,
             FrameTimeMs: Math.Clamp(smoothedFrameMs, 0.1, 999),
             OnePercentLowFps: Math.Clamp(onePercentLow, 0, 999),
             LastRenderMs: drawMs,
@@ -325,9 +279,7 @@ public sealed class DiagnosticsMonitor : IDisposable
             SharedVramUsedMb: finalSharedVramMb,
             GcGen0: GC.CollectionCount(0),
             GcGen1: GC.CollectionCount(1),
-            GcGen2: GC.CollectionCount(2),
-            RenderTier: tier,
-            IsSoftwareRender: swRender);
+            GcGen2: GC.CollectionCount(2));
     }
 
     unsafe void QueryDxgiVideoMemory(out double procLocalMb, out double procSharedMb)
@@ -412,7 +364,8 @@ public sealed class DiagnosticsMonitor : IDisposable
                 PdhAddEnglishCounterW(pdhQuery, @"\GPU Process Memory(*)\Local Usage", IntPtr.Zero, out pdhProcLocalCounter);
                 PdhCollectQueryData(pdhQuery);
                 pdhInitialized = true;
-                return;
+                // 占用率要隔一段时间读两次才算得出来
+                Thread.Sleep(100);
             }
 
             if (PdhCollectQueryData(pdhQuery) != 0) return;

@@ -47,6 +47,7 @@ public sealed partial class StageWindow
             opening = null;
             live = made;
             scene = made == null ? SceneState.Off : SceneState.On;
+            CrashLog.Step(made == null ? "没有可用的显卡，舞台改用普通绘制" : $"舞台由 {made.Card} 绘制，在「{ModeNames[stageMode]}」页");
             consoleDrawing = null;
             posterKey = default;
             strikes.Clear();
@@ -130,13 +131,21 @@ public sealed partial class StageWindow
                     composedAt = now.Clock;
                     live.Draw(in view, people.AsSpan(0, peopleCount), falling.AsSpan(0, fallingCount), struck.AsSpan(0, struckCount),
                         Fresh(now.Clock), stageSettings.ParticleMultiplier);
+                    DiagnosticsMonitor.Shared.CountFrame();
                 }
             }
-            catch (Exception e) when (StageLive.Expected(e)) { LoseScene(); return; }
+            catch (Exception e) when (StageLive.Expected(e))
+            {
+                CrashLog.Step("舞台画面中断，" + e.Message);
+                LoseScene();
+                return;
+            }
 
             // New frames reach the screen without WPF drawing anything. It only draws while something lies on top.
-            bool over = ConsoleOpacity > 0 || ShowDebugOverlay || Curtain > 0 || stageMode == 3 && !showWaterfall;
-            if (over || overlaid || first) InvalidateVisual();
+            bool over = ConsoleOpacity > 0 || Curtain > 0 || stageMode == 3 && !showWaterfall;
+            // The F3 panel stays as it is until there is a new reading.
+            bool reading = ShowDebugOverlay && !ReferenceEquals(debugSample, DiagnosticsMonitor.Shared.Latest);
+            if (over || overlaid || first || reading) InvalidateVisual();
             if (overlaid && !over) Cursor = Cursors.None;
             overlaid = over;
             DiagnosticsMonitor.Shared.ReportDrawDurationMs(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
@@ -237,11 +246,14 @@ public sealed partial class StageWindow
             else if (live is { Shown: true, Picture: { } picture }) dc.DrawImage(picture, bounds);
             double curtain = Curtain, hud = ConsoleOpacity;
             if (curtain > 0) dc.DrawRectangle(ColorAlpha(dusk.Color, curtain), null, bounds);
-            if (curtain < 1 && stageMode == 3 && !showWaterfall) DrawSoundingKeys(dc, keyboard.Top - 9, w, dpi);
+            // WPF can draw once more before the first frame of a new page. Until then everything here was set out for the
+            // last page, where the same numbers stand for other performers.
+            bool composed = curtain < 1 && view.Look.X == stageMode;
+            if (composed && stageMode == 3 && !showWaterfall) DrawSoundingKeys(dc, keyboard.Top - 9, w, dpi);
             if (hud > 0)
             {
                 if (hud < 1) dc.PushOpacity(hud);
-                if (curtain < 1 && stageMode < 2) DrawSeatNames(dc, w, h, dpi);
+                if (composed && stageMode < 2) DrawSeatNames(dc, w, h, dpi);
                 DrawConsole(dc, w, h, moment.Seconds, moment.Tick, dpi);
                 if (hud < 1) dc.Pop();
             }

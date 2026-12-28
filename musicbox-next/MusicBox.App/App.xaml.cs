@@ -14,7 +14,11 @@ namespace MusicBox.App;
 public partial class App : Application
 {
     // 静态构造先于 Application 的初始化，能覆盖整个启动过程
-    static App() => FastStart.Begin();
+    static App()
+    {
+        CrashLog.Begin();
+        FastStart.Begin();
+    }
 
     public bool IsTestHost { get; set; }
 
@@ -76,12 +80,12 @@ public partial class App : Application
         if (themeOverride.HasValue)
             window.ApplyUiTheme(themeOverride.Value);
         window.Show();
+        if (showDebug) DiagnosticsMonitor.Shared.SampleNow();
         if (window.IsDebugOverlayVisible != showDebug) window.ToggleDebugOverlay();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(950) };
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            if (showDebug) DiagnosticsMonitor.Shared.SampleNow();
             window.UpdateLayout();
             RenderVisualTo(window, window.RootGrid, path);
             Environment.Exit(0);
@@ -115,12 +119,12 @@ public partial class App : Application
         stage.UpdateLayout();
         if (showDebug)
         {
+            DiagnosticsMonitor.Shared.SampleNow();
             stage.ToggleDebugOverlay();
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
             timer.Tick += (_, _) =>
             {
                 timer.Stop();
-                DiagnosticsMonitor.Shared.SampleNow();
                 stage.InvalidateVisual();
                 stage.UpdateLayout();
                 RenderVisualTo(stage, stage.ContentActualWidth, stage.ContentActualHeight, path);
@@ -353,6 +357,13 @@ public partial class App : Application
     {
         base.OnStartup(e);
         if (IsTestHost) return;
+
+        if (e.Args is [CrashLog.Notice, var log, var crashed])
+        {
+            CrashLog.Tell(log, crashed);
+            Environment.Exit(0);
+            return;
+        }
 
         int benchIdx = Array.IndexOf(e.Args, "--bench");
         if (benchIdx >= 0)

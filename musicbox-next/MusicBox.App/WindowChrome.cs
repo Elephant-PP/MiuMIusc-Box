@@ -155,6 +155,7 @@ public static class WindowChrome
 
     public static MessageBoxResult ShowConfirm(Window? owner, string message, string title = "MiuMiusc Box", bool allowCancel = false, bool okOnly = false)
     {
+        CrashLog.Step($"提示「{title}」{message}");
         // Closing with Escape, Alt+F4 or the native close button must never discard a project.
         var result = okOnly ? MessageBoxResult.OK : allowCancel ? MessageBoxResult.Cancel : MessageBoxResult.No;
         bool savePrompt = allowCancel && !okOnly;
